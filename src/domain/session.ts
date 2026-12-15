@@ -1,8 +1,8 @@
-import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
-import { Prisma } from "@/generated/prisma/client";
+import { createHmac, timingSafeEqual } from "node:crypto";
 import type { Db } from "@/server/db";
-import { unauthorized } from "./errors";
+import { isUniqueViolation, unauthorized } from "./errors";
 import { addDays, DAY_MS } from "./time";
+import { hashToken, newToken } from "./tokens";
 
 export const SESSION_DAYS = 30;
 
@@ -54,8 +54,6 @@ export function signInitData(fields: Record<string, string>, botToken: string): 
   return new URLSearchParams([...pairs, ["hash", hash]]).toString();
 }
 
-const hashToken = (token: string) => createHash("sha256").update(token).digest("hex");
-
 export interface StartedSession {
   token: string;
   expiresAt: Date;
@@ -72,7 +70,7 @@ export async function startSession(
   if (!tg) throw unauthorized();
 
   const userId = await findOrCreateUser(db, tg);
-  const token = randomBytes(32).toString("base64url");
+  const token = newToken();
   const expiresAt = addDays(now, SESSION_DAYS);
   await db.session.create({ data: { userId, tokenHash: hashToken(token), expiresAt, createdAt: now } });
   return { token, expiresAt, userId };
@@ -90,7 +88,7 @@ async function findOrCreateUser(db: Db, tg: TelegramUser): Promise<string> {
     return created.userId;
   } catch (error) {
     // Перший вхід з двох вкладок одночасно: другий запит бере вже створену людину.
-    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
+    if (isUniqueViolation(error)) {
       const again = await db.authIdentity.findUniqueOrThrow({ where, select: { userId: true } });
       return again.userId;
     }

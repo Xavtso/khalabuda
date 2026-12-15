@@ -6,7 +6,7 @@ import { authenticate } from "@/domain/session";
 import { db } from "./db";
 import { reportError } from "./report";
 
-const STATUS: Record<DomainErrorCode, number> = { unauthorized: 401, not_found: 404, conflict: 409, invalid: 400 };
+const STATUS: Record<DomainErrorCode, number> = { unauthorized: 401, forbidden: 403, not_found: 404, conflict: 409, invalid: 400 };
 
 export interface Ctx<P> {
   req: NextRequest;

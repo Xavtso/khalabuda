@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 
-type Variant = "primary" | "secondary" | "plain";
+type Variant = "primary" | "secondary" | "plain" | "danger";
 type Size = "md" | "lg" | "sm";
 
 const VARIANT: Record<Variant, string> = {
   primary: "bg-ink text-inv",
   secondary: "bg-fill text-ink",
   plain: "bg-transparent text-ink",
+  danger: "bg-transparent text-danger",
 };
 
 // md: кнопки в картках (50), lg: головна дія внизу аркуша (54), sm: «Беру» в рядку (44).

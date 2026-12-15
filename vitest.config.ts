@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     include: ["tests/domain/**/*.test.ts"],
     globalSetup: ["tests/setup/database.ts"],
+    setupFiles: ["tests/setup/env.ts"],
     // Одна база на всі файли: паралельні файли чистили б таблиці одне одному.
     fileParallelism: false,
     testTimeout: 20_000,

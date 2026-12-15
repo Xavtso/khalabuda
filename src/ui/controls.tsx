@@ -140,3 +140,39 @@ export function ToggleRow({
     </button>
   );
 }
+
+/** Степер у сірій пігулці: − «3 дні» +. Для днів і порцій, де значення — текст, а не число. */
+export function PillStepper({
+  text,
+  onLess,
+  onMore,
+  lessLabel,
+  moreLabel,
+  canLess = true,
+  canMore = true,
+  width = 64,
+}: {
+  text: string;
+  onLess: () => void;
+  onMore: () => void;
+  lessLabel: string;
+  moreLabel: string;
+  canLess?: boolean;
+  canMore?: boolean;
+  width?: number;
+}) {
+  const button = "box-border flex size-11 flex-none cursor-pointer items-center justify-center rounded-full border-0 bg-transparent p-0 text-ink disabled:opacity-40";
+  return (
+    <div className="flex flex-none items-center rounded-[22px] bg-fill">
+      <button type="button" aria-label={lessLabel} className={button} disabled={!canLess} onClick={onLess}>
+        <Minus size={18} weight="bold" aria-hidden="true" />
+      </button>
+      <span aria-live="polite" className="text-center text-[15px] leading-5 font-[650] whitespace-nowrap" style={{ minWidth: width }}>
+        {text}
+      </span>
+      <button type="button" aria-label={moreLabel} className={button} disabled={!canMore} onClick={onMore}>
+        <Plus size={18} weight="bold" aria-hidden="true" />
+      </button>
+    </div>
+  );
+}
