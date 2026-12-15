@@ -1,0 +1,10 @@
+# Caddy сам бере сертифікати Let's Encrypt для обох адрес.
+{$DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app:3000
+}
+
+{$STAGING_DOMAIN} {
+	encode zstd gzip
+	reverse_proxy app-staging:3000
+}

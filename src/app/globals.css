@@ -1,0 +1,71 @@
+@import "tailwindcss";
+@import "../ui/tokens.css";
+
+/* Класи Tailwind на токенах макетів: bg-surface, text-muted, bg-ink… Інших кольорів у компонентах немає. */
+@theme inline {
+  --color-ground: var(--ground);
+  --color-surface: var(--surface);
+  --color-fill: var(--fill);
+  --color-ink: var(--ink);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-line: var(--line);
+  --color-inv: var(--inv);
+  --color-gold: var(--gold);
+  --color-goldink: var(--goldink);
+  --color-have: var(--have);
+  --color-havebg: var(--havebg);
+  --color-miss: var(--miss);
+  --color-missbg: var(--missbg);
+  --color-danger: var(--danger);
+  --color-toggle: var(--toggle);
+  --color-bar: var(--bar);
+  --color-toast: var(--toast);
+  --color-tabsel: var(--tabsel);
+  --color-segsel: var(--segsel);
+  --color-chip: var(--chip);
+  --color-tag: var(--tag);
+  --color-off: var(--off);
+  --color-scrim: var(--scrim);
+  --color-shade: var(--shade);
+  --color-white: var(--white);
+  --font-sans: Fixel, -apple-system, system-ui, sans-serif;
+}
+
+:root {
+  /* Верхній відступ дає Telegram; у макетах там 58 px під iPhone, але це не константа. */
+  --inset-top: calc(var(--tg-safe-area-inset-top, 0px) + var(--tg-content-safe-area-inset-top, 0px));
+  --inset-bottom: max(var(--tg-safe-area-inset-bottom, 0px), env(safe-area-inset-bottom, 0px));
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+html,
+body {
+  background: var(--ground);
+  color: var(--ink);
+}
+
+body {
+  margin: 0;
+  font: 400 17px/22px Fixel, -apple-system, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior: none;
+}
+
+input::placeholder,
+textarea::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

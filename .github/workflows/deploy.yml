@@ -1,0 +1,38 @@
+name: Deploy
+
+# Спільний крок для staging і production: копіює docker-compose.yml і deploy/ на сервер і запускає deploy.sh.
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      ref:
+        type: string
+        required: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    concurrency: deploy-server
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.ref || github.sha }}
+      - name: SSH
+        env:
+          SSH_KEY: ${{ secrets.SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.SSH_KNOWN_HOSTS }}
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/id_ed25519
+      - name: На сервер
+        env:
+          SSH_TARGET: ${{ secrets.SSH_TARGET }}
+        run: |
+          scp docker-compose.yml "$SSH_TARGET:/srv/khalabuda/"
+          scp deploy/* "$SSH_TARGET:/srv/khalabuda/deploy/"
+          ssh "$SSH_TARGET" "/srv/khalabuda/deploy/deploy.sh ${{ inputs.environment }}"

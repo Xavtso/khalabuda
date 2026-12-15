@@ -1,0 +1,103 @@
+# Сервер: /srv/khalabuda з цим файлом, теками deploy/, .env, production.env і staging.env.
+# Production і staging живуть поруч: одна база Postgres з двома базами даних, один Caddy на два домени.
+# Образ збирає GitHub Actions: :staging після кожного злиття, :production вручну.
+
+services:
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports: ["80:80", "443:443", "443:443/udp"]
+    environment:
+      DOMAIN: ${DOMAIN:?}
+      STAGING_DOMAIN: ${STAGING_DOMAIN:?}
+    volumes:
+      - ./deploy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+
+  postgres:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: khalabuda
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: khalabuda
+    volumes:
+      - pgdata:/var/lib/postgresql
+      - ./deploy/postgres-init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U khalabuda"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  # --- production ---
+
+  migrate:
+    image: ${IMAGE:?}:production
+    restart: "no"
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment: &production-env
+      APP_ENV: production
+      DATABASE_URL: postgresql://khalabuda:${POSTGRES_PASSWORD:?}@postgres:5432/khalabuda
+      FILES_DIR: /data/files
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app:
+    image: ${IMAGE:?}:production
+    restart: unless-stopped
+    env_file: production.env
+    environment: *production-env
+    volumes: [files:/data/files]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  worker:
+    image: ${IMAGE:?}:production
+    restart: unless-stopped
+    command: ["node_modules/.bin/tsx", "src/worker.ts"]
+    env_file: production.env
+    environment: *production-env
+    volumes: [files:/data/files]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+
+  # --- staging ---
+
+  migrate-staging:
+    image: ${IMAGE:?}:staging
+    restart: "no"
+    command: ["node_modules/.bin/prisma", "migrate", "deploy"]
+    environment: &staging-env
+      APP_ENV: staging
+      DATABASE_URL: postgresql://khalabuda:${POSTGRES_PASSWORD:?}@postgres:5432/khalabuda_staging
+      FILES_DIR: /data/files
+    depends_on:
+      postgres: { condition: service_healthy }
+
+  app-staging:
+    image: ${IMAGE:?}:staging
+    restart: unless-stopped
+    env_file: staging.env
+    environment: *staging-env
+    volumes: [files-staging:/data/files]
+    depends_on:
+      migrate-staging: { condition: service_completed_successfully }
+
+  worker-staging:
+    image: ${IMAGE:?}:staging
+    restart: unless-stopped
+    command: ["node_modules/.bin/tsx", "src/worker.ts"]
+    env_file: staging.env
+    environment: *staging-env
+    volumes: [files-staging:/data/files]
+    depends_on:
+      migrate-staging: { condition: service_completed_successfully }
+
+volumes:
+  pgdata:
+  files:
+  files-staging:
+  caddy-data:
+  caddy-config:
