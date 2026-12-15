@@ -10,11 +10,11 @@ const MAX_BYTES = 5 * 1024 * 1024;
  */
 export async function importRecipe(url: string, now: Date) {
   const page = await safeFetch(url.trim(), { maxBytes: MAX_BYTES, accept: /text\/html|application\/xhtml\+xml/i });
-  const draft = page ? recipeFromHtml(page.toString("utf8")) : null;
+  const draft = page ? recipeFromHtml(page.body.toString("utf8")) : null;
   if (!draft) return { found: false as const };
 
   const image = draft.image ? await safeFetch(draft.image, { maxBytes: MAX_BYTES, accept: /^image\//i }) : null;
-  const cover = image ? await storePhoto(image, "cover") : null;
+  const cover = image ? await storePhoto(image.body, "cover") : null;
   return {
     found: true as const,
     draft: {

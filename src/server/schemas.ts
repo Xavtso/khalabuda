@@ -116,3 +116,13 @@ export const SpinSchema = z.object({
   participantIds: z.array(Id).max(6),
   includeOrder: z.boolean(),
 });
+
+export const WishSchema = z.object({
+  title: Text,
+  url: Text.nullable(),
+  image: PhotoName.nullable(),
+  price: z.string().max(60).nullable(),
+  note: z.string().max(1200).nullable(),
+});
+export const NewWishSchema = WishSchema.extend({ id: z.string().max(64) });
+export const WishPreviewSchema = z.object({ url: Text });

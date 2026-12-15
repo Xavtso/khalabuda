@@ -38,6 +38,9 @@ export function dative(raw: string): string {
   return name;
 }
 
+/** Родовий відмінок для вкладок «Олі», «Тараса»: у жіночих імен він збігається з давальним, у чоловічих — зі знахідним. */
+export const genitive = (raw: string) => (feminine(raw) ? dative(raw) : accusative(raw));
+
 /** Орудний відмінок для «Помінятись з Олею», «з Тарасом». */
 export function instrumental(raw: string): string {
   const name = raw.trim();

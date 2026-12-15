@@ -1,9 +1,9 @@
-import { lookup as dnsLookup, type LookupAddress } from "node:dns";
+import { promises as dns, type LookupAddress } from "node:dns";
 import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 
-// Адресу (рецепт, згодом фото товару й ICS) вибирає людина, тож сервер не має дати нею зазирнути у внутрішню мережу.
+// Адресу (рецепт, фото бажання, згодом ICS) вибирає людина, тож сервер не має дати нею зазирнути у внутрішню мережу.
 // Адресу перевіряємо в момент зʼєднання (lookup), а не до нього: так не обійти підміною DNS між перевіркою і запитом.
 
 const PRIVATE = new BlockList();
@@ -42,23 +42,47 @@ export function isPublicAddress(address: string): boolean {
 
 class Blocked extends Error {}
 
-const safeLookup: LookupFunction = (hostname, options, callback) => {
-  dnsLookup(hostname, { ...options, all: true }, (error, addresses) => {
-    if (error) return callback(error, "", 0);
-    const list = addresses as LookupAddress[];
-    const bad = list.find((a) => !isPublicAddress(a.address));
-    if (bad || list.length === 0) return callback(new Blocked(hostname), "", 0);
-    if (options.all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
-    callback(null, list[0].address, list[0].family);
-  });
-};
+/**
+ * Мережа, через яку ходить safeFetch. У проді системний DNS і жодних винятків.
+ * Тест T24 підміняє DNS і піднімає «чужий сайт» на ::1, бо справжнього зовнішнього сервера в тесті немає.
+ */
+export interface Network {
+  resolve(hostname: string): Promise<LookupAddress[]>;
+  /** Адреси, які вважаємо зовнішніми попри правила: лише тестовий «чужий сайт». */
+  trusted: readonly string[];
+  /** Порти, крім 80 і 443: лише для тестового сайту. */
+  ports: readonly string[];
+}
+
+const SYSTEM: Network = { resolve: (hostname) => dns.lookup(hostname, { all: true }), trusted: [], ports: [] };
+
+const reachable = (net: Network, address: string) => net.trusted.includes(address) || isPublicAddress(address);
+
+function safeLookup(net: Network): LookupFunction {
+  return (hostname, options, callback) => {
+    net.resolve(hostname).then(
+      (list) => {
+        if (list.length === 0 || list.some((a) => !reachable(net, a.address))) return callback(new Blocked(hostname), "", 0);
+        if (options.all) return (callback as unknown as (e: null, a: LookupAddress[]) => void)(null, list);
+        callback(null, list[0].address, list[0].family);
+      },
+      (error: NodeJS.ErrnoException) => callback(error, "", 0),
+    );
+  };
+}
 
 // Пʼять секунд на все разом, з перенаправленнями: тайм-аут сокета рахує лише тишу, і повільна сторінка тримала б запит без кінця.
 const TIMEOUT_MS = 5000;
 const REDIRECTS = 3;
 
-/** Тіло відповіді або null: не http(s), внутрішня адреса, завелике, не той тип, помилка мережі. */
-export async function safeFetch(raw: string, { maxBytes, accept }: { maxBytes: number; accept: RegExp }): Promise<Buffer | null> {
+/**
+ * Тіло відповіді й адреса після перенаправлень, або null: не http(s), внутрішня адреса, завелике,
+ * не той тип, помилка мережі. Адреса потрібна, щоб відносні посилання на фото рахувати від справжньої сторінки.
+ */
+export async function safeFetch(
+  raw: string,
+  { maxBytes, accept, net = SYSTEM }: { maxBytes: number; accept: RegExp; net?: Network },
+): Promise<{ body: Buffer; url: string } | null> {
   let url: URL;
   try {
     url = new URL(raw);
@@ -69,10 +93,12 @@ export async function safeFetch(raw: string, { maxBytes, accept }: { maxBytes: n
   for (let hop = 0; hop <= REDIRECTS; hop++) {
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (url.username || url.password) return null;
-    if (url.port && url.port !== "80" && url.port !== "443") return null;
-    if (isIP(url.hostname.replace(/^\[|\]$/g, "")) && !isPublicAddress(url.hostname.replace(/^\[|\]$/g, ""))) return null;
+    if (url.port && url.port !== "80" && url.port !== "443" && !net.ports.includes(url.port)) return null;
+    const host = url.hostname.replace(/^\[|\]$/g, "");
+    // Голу IP-адресу Node не пропускає через lookup, тож її перевіряємо тут.
+    if (isIP(host) && !reachable(net, host)) return null;
 
-    const result = await once(url, maxBytes, accept, signal).catch(() => null);
+    const result = await once(url, maxBytes, accept, signal, net).catch(() => null);
     if (!result) return null;
     if ("redirect" in result) {
       try {
@@ -82,20 +108,20 @@ export async function safeFetch(raw: string, { maxBytes, accept }: { maxBytes: n
       }
       continue;
     }
-    return result.body;
+    return { body: result.body, url: url.toString() };
   }
   return null;
 }
 
-function once(url: URL, maxBytes: number, accept: RegExp, signal: AbortSignal): Promise<{ body: Buffer } | { redirect: string } | null> {
+function once(url: URL, maxBytes: number, accept: RegExp, signal: AbortSignal, net: Network): Promise<{ body: Buffer } | { redirect: string } | null> {
   const client = url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
     const req = client.get(
       url,
       {
-        lookup: safeLookup,
+        lookup: safeLookup(net),
         signal,
-        headers: { "User-Agent": "Mozilla/5.0 (compatible; recipe-reader)", Accept: "text/html,image/*;q=0.9,*/*;q=0.5" },
+        headers: { "User-Agent": "Mozilla/5.0 (compatible; page-reader)", Accept: "text/html,image/*;q=0.9,*/*;q=0.5" },
       },
       (res) => {
         const status = res.statusCode ?? 0;

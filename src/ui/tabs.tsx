@@ -16,7 +16,7 @@ const TABS: { key: TabKey; href: string; label: string; Icon: ComponentType<{ si
 ];
 
 // Розділи вже зроблених етапів. Кожен етап додає сюди свою вкладку.
-const BUILT: TabKey[] = ["home", "calendar", "kitchen", "shopping"];
+const BUILT: TabKey[] = ["home", "calendar", "kitchen", "shopping", "wishes"];
 
 /**
  * Нижні вкладки. Показуємо лише розділи вже зроблених етапів; поки розділ один, вкладок немає зовсім.

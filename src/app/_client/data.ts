@@ -584,3 +584,45 @@ export function useWheel(spaceId: string | undefined, date: string, meal: Meal) 
     refetchInterval: false,
   });
 }
+
+// ---------- Вішліст ----------
+
+export interface WishView {
+  id: string;
+  ownerId: string;
+  title: string;
+  note: string | null;
+  price: string | null;
+  url: string | null;
+  /** Імʼя файлу фото, image — підписане посилання на нього. */
+  photo: string | null;
+  image: string | null;
+}
+
+/** Чуже бажання. Свої приходять без giverId зовсім: сервер його не віддає (4.6). */
+export interface TheirWish extends WishView {
+  giverId: string | null;
+}
+
+export interface WishBoard {
+  mine: WishView[];
+  theirs: TheirWish[];
+}
+
+export interface WishInput {
+  title: string;
+  url: string | null;
+  image: string | null;
+  price: string | null;
+  note: string | null;
+}
+
+export interface WishPreview {
+  photos: { name: string; url: string }[];
+  title: string | null;
+  price: string | null;
+}
+
+export function useWishes(spaceId: string | undefined) {
+  return useQuery({ queryKey: [spaceId, "wishes"], queryFn: () => api<WishBoard>(`/spaces/${spaceId}/wishes`), enabled: !!spaceId });
+}

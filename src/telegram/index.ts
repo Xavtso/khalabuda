@@ -20,6 +20,7 @@ interface WebApp {
   offEvent(event: "themeChanged", handler: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(handler: () => void): void; offClick(handler: () => void): void };
   openTelegramLink(url: string): void;
+  openLink(url: string): void;
   showConfirm(message: string, callback: (ok: boolean) => void): void;
   requestWriteAccess?(callback?: (allowed: boolean) => void): void;
 }
@@ -123,6 +124,13 @@ export function shareLink(link: string): void {
   const app = webApp();
   if (app) app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}`);
   else window.prompt("Посилання", link);
+}
+
+/** Сторінка магазину: у Telegram — у його браузері поверх застосунку, щоб не закривати халабуду. */
+export function openLink(url: string): void {
+  const app = webApp();
+  if (app) app.openLink(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
 }
 
 /** Рідне вікно «Так / Ні». */

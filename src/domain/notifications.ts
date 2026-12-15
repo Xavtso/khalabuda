@@ -40,6 +40,7 @@ export type NoticeType =
   | "task.swap"
   | "task.swapAnswer"
   | "event.remind"
+  | "wish.removed"
   | "digest";
 
 /**
