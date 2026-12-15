@@ -34,3 +34,14 @@ export function botUsername(): string {
 export function filesDir(): string {
   return process.env.FILES_DIR || "./data/files";
 }
+
+// Ключ для адрес календарів і токенів Google (AES-256-GCM): 32 байти в base64.
+// У розробці без ключа беремо сталий, щоб не заважав; поза розробкою порожній ключ — помилка, а не тиха заглушка.
+const DEV_SECRETS_KEY = Buffer.alloc(32, 7).toString("base64");
+
+export function secretsKey(): Buffer {
+  const raw = process.env.SECRETS_KEY ?? (process.env.NODE_ENV === "production" ? "" : DEV_SECRETS_KEY);
+  const key = Buffer.from(raw, "base64");
+  if (key.length !== 32) throw new Error("SECRETS_KEY має бути 32 байти в base64");
+  return key;
+}

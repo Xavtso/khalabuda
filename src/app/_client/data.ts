@@ -283,9 +283,25 @@ export interface OpenOccurrence extends OccurrenceBase {
   repeats: boolean;
   surprise: boolean;
   mine: boolean;
+  /** Блок з календаря телефона: не відкривається. */
+  external?: boolean;
 }
 
 export type Occurrence = BusyOccurrence | OpenOccurrence;
+
+export interface PhoneCalendars {
+  links: { id: string; label: string; provider: string; shareMode: "TITLES" | "BUSY"; broken: boolean }[];
+  apple: boolean;
+  onlyMine: boolean;
+}
+
+export function usePhoneCalendars(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "calendars"],
+    queryFn: () => api<PhoneCalendars>(`/spaces/${spaceId}/calendars`),
+    enabled: !!spaceId,
+  });
+}
 
 export interface CalendarDays {
   today: string;
