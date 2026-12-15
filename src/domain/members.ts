@@ -83,7 +83,8 @@ export async function removeMember(db: Db, now: Date, actor: Member, memberId: s
   await db.$transaction((tx) => moveOut(tx, now, actor.spaceId, target.id));
 }
 
-async function findHousemate(db: Db, actor: Member, memberId: string) {
+/** Людина з тієї ж халабуди. Чужа й неіснуюча: однакова 404. */
+export async function findHousemate(db: Db, actor: Member, memberId: string) {
   if (!isUuid(memberId)) throw notFound();
   const target = await db.membership.findFirst({ where: { id: memberId, spaceId: actor.spaceId, leftAt: null } });
   if (!target) throw notFound();

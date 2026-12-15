@@ -12,9 +12,10 @@ import { Segmented } from "@/ui/controls";
 import { Screen } from "@/ui/screen";
 import { Sheet } from "@/ui/sheet";
 import { SkeletonRows } from "@/ui/skeleton";
+import { DebtTicket } from "@/ui/ticket";
 import { api } from "../_client/api";
-import { useCurrentSpaceId, useSpace, type SpaceView } from "../_client/data";
-import { memberNote } from "../_client/people";
+import { useCurrentSpaceId, useRewards, useSpace, useTaskAction, type RewardTicket, type SpaceView } from "../_client/data";
+import { byGender, dative, memberNote } from "../_client/people";
 
 type Member = SpaceView["members"][number];
 
@@ -84,6 +85,7 @@ export default function Family() {
           )}
         </Card>
       )}
+      {data && spaceId && <Debts spaceId={spaceId} me={data.members.find((m) => m.isMe)} />}
       {editing && spaceId && (
         <MemberSheet key={editing.id} spaceId={spaceId} member={editing} onClose={() => setEditingId(null)} />
       )}
@@ -143,5 +145,74 @@ function MemberSheet({ spaceId, member, onClose }: { spaceId: string; member: Me
         ]}
       />
     </Sheet>
+  );
+}
+
+/**
+ * «Тобі винні» й «Ти винен»: нагороди за зроблене, які ще не віддали.
+ * Після «Отримав» квиток лишається з «Готово», доки людина на екрані, щоб було видно, що натиснулось.
+ */
+function Debts({ spaceId, me }: { spaceId: string; me: Member | undefined }) {
+  const myName = me?.displayName ?? "";
+  const rewards = useRewards(spaceId);
+  const action = useTaskAction(spaceId);
+  const [settled, setSettled] = useState<{ owedToMe: RewardTicket[]; iOwe: RewardTicket[] }>({ owedToMe: [], iOwe: [] });
+  if (!rewards.data) return null;
+
+  const keep = (fresh: RewardTicket[], gone: RewardTicket[]) => [...fresh, ...gone.filter((g) => !fresh.some((f) => f.taskId === g.taskId))];
+  const owedToMe = keep(rewards.data.owedToMe, settled.owedToMe);
+  const iOwe = keep(rewards.data.iOwe, settled.iOwe);
+  const done = (side: "owedToMe" | "iOwe", ticket: RewardTicket) =>
+    settled[side].some((t) => t.taskId === ticket.taskId);
+  const settle = (side: "owedToMe" | "iOwe", ticket: RewardTicket) =>
+    action.mutate(
+      { taskId: ticket.taskId, action: "rewardGiven" },
+      { onSuccess: () => setSettled((s) => ({ ...s, [side]: [...s[side], ticket] })) },
+    );
+
+  return (
+    <>
+      {owedToMe.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="t-2 m-0 px-1">Тобі винні</h2>
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+            {owedToMe.map((t) => (
+              <DebtTicket
+                key={t.taskId}
+                person={t.person}
+                reward={t.reward}
+                note={`за «${t.title}»`}
+                action={{
+                  label: done("owedToMe", t) ? "Готово" : byGender(myName, "Отримав", "Отримала"),
+                  disabled: done("owedToMe", t) || action.isPending,
+                  onClick: () => settle("owedToMe", t),
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+      {iOwe.length > 0 && (
+        <section className="flex flex-col gap-3">
+          <h2 className="t-2 m-0 px-1">{byGender(myName, "Ти винен", "Ти винна")}</h2>
+          <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+            {iOwe.map((t) => (
+              <DebtTicket
+                key={t.taskId}
+                // На корінці «Ти винен» — сам боржник, як у макеті.
+                person={{ name: myName, plaid: me?.plaid ?? null }}
+                reward={t.reward}
+                note={`${dative(t.person.name)} за «${t.title}»`}
+                action={{
+                  label: done("iOwe", t) ? "Готово" : byGender(myName, "Віддав", "Віддала"),
+                  disabled: done("iOwe", t) || action.isPending,
+                  onClick: () => settle("iOwe", t),
+                }}
+              />
+            ))}
+          </ul>
+        </section>
+      )}
+    </>
   );
 }

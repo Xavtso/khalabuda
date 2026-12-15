@@ -1,6 +1,7 @@
 "use client";
 
 import { QueryClient, QueryClientProvider, useQueryClient } from "@tanstack/react-query";
+import Image from "next/image";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import { Button } from "@/ui/button";
 import * as telegram from "@/telegram";
@@ -31,6 +32,7 @@ export function Providers({ children }: { children: ReactNode }) {
     <QueryClientProvider client={client}>
       <OfflineBar />
       <PreferenceSync />
+      <SplashUntilSettled />
       <SessionGate>{children}</SessionGate>
     </QueryClientProvider>
   );
@@ -39,6 +41,51 @@ export function Providers({ children }: { children: ReactNode }) {
 function PreferenceSync() {
   const me = useMe();
   useThemePreference(me.data?.user.theme);
+  const signedIn = !!me.data;
+  useEffect(() => {
+    if (signedIn) telegram.askWriteAccess();
+  }, [signedIn]);
+  return null;
+}
+
+// Довше не тримаємо: краще показати застосунок без даних, ніж вічний екран запуску.
+const SPLASH_MAX_MS = 4_000;
+
+/**
+ * Екран запуску Telegram зникає, коли перший екран дочекався своїх даних.
+ * Запити йдуть ланцюжком (спершу «хто я», далі дані халабуди), тож тишу перевіряємо через два кадри:
+ * за цей час React малює відповідь і запускає наступний запит.
+ */
+function SplashUntilSettled() {
+  const client = useQueryClient();
+  useEffect(() => {
+    let frame = 0;
+    let finished = false;
+    const cache = client.getQueryCache();
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      unsubscribe();
+      clearTimeout(fallback);
+      telegram.ready();
+    };
+    const check = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        frame = requestAnimationFrame(() => {
+          if (cache.getAll().length > 0 && client.isFetching() === 0) finish();
+        });
+      });
+    };
+    const unsubscribe = cache.subscribe(check);
+    const fallback = setTimeout(finish, SPLASH_MAX_MS);
+    check();
+    return () => {
+      unsubscribe();
+      clearTimeout(fallback);
+      cancelAnimationFrame(frame);
+    };
+  }, [client]);
   return null;
 }
 
@@ -96,6 +143,7 @@ function SessionGate({ children }: { children: ReactNode }) {
   if (!reason) return children;
   return (
     <main className="flex min-h-dvh flex-col items-center justify-center gap-6 px-8 text-center">
+      <Image src="/brand/mark.svg" alt="" width={116} height={105} unoptimized priority />
       <h1 className="t-2 m-0">Відкрий халабуду ще раз</h1>
       {reason === "expired" && telegram.isInTelegram() && (
         <Button size="lg" onClick={() => telegram.close()}>

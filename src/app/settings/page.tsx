@@ -91,7 +91,7 @@ export default function Settings() {
           <Link href="/family" className="flex min-h-[58px] items-center gap-3 px-4 text-ink no-underline shadow-[0_1px_0_var(--line)]">
             <span className="flex-1">Хто в халабуді</span>
             <span className="t-sub">{data?.members.length ?? ""}</span>
-            <CaretRight size={18} className="text-faint" aria-hidden="true" />
+            <CaretRight size={18} weight="bold" className="text-faint" aria-hidden="true" />
           </Link>
           <button
             type="button"

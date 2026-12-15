@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowsClockwise, Gear, PlusCircle, Repeat } from "@phosphor-icons/react";
+import { ArrowsClockwise, GearSix, PlusCircle, Repeat } from "@phosphor-icons/react";
 import { useCallback, useState, type ReactNode } from "react";
 import { Avatar, AvatarStack, PLAIDS, PlaidStripe, PlaidSwatch, type Plaid } from "@/ui/avatar";
 import { Button, IconButton } from "@/ui/button";
@@ -45,7 +45,7 @@ export function Showcase({ theme }: { theme: "light" | "dark" }) {
           <div className="flex items-center gap-2.5">
             <AvatarStack people={(["RED", "BLUE", "GREEN"] as Plaid[]).map((p) => ({ plaid: p, name: NAMES[p] }))} />
             <IconButton label="Налаштування">
-              <Gear size={24} />
+              <GearSix size={24} />
             </IconButton>
           </div>
         </div>

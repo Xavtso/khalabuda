@@ -1,6 +1,6 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Plaid } from "@/ui/avatar";
 import { api, ApiError } from "./api";
 import type { ThemePreference } from "./theme";
@@ -53,5 +53,94 @@ export function useInvite(token: string) {
     enabled: !!token,
     // Прострочене не оживе від повтору, а 10-секундне опитування тут лише показувало б нові клаптики.
     retry: (count, error) => !(error instanceof ApiError) && count < 2,
+  });
+}
+
+export type TaskStatus = "OPEN" | "REQUESTED" | "COUNTERED" | "ACCEPTED" | "DECLINED" | "SUBMITTED" | "DONE" | "CANCELLED";
+
+export interface Person {
+  id: string;
+  name: string;
+  plaid: Plaid | null;
+}
+
+export interface TaskView {
+  id: string;
+  title: string;
+  note: string | null;
+  status: TaskStatus;
+  reward: string | null;
+  counterReward: string | null;
+  counterDue: string | null;
+  dueDate: string | null;
+  dueTime: string | null;
+  completedAt: string | null;
+  rewardGivenAt: string | null;
+  author: Person;
+  assignee: Person | null;
+}
+
+export interface HomeTasks {
+  today: string;
+  asks: TaskView[];
+  mine: TaskView[];
+  later: TaskView[];
+  requests: TaskView[];
+  open: TaskView[];
+  suggestions: { titles: string[]; rewards: string[] };
+}
+
+export interface RewardTicket {
+  taskId: string;
+  reward: string;
+  title: string;
+  person: Person;
+}
+
+export function useHomeTasks(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "tasks"],
+    queryFn: () => api<HomeTasks>(`/spaces/${spaceId}/tasks`),
+    enabled: !!spaceId,
+  });
+}
+
+export function useTask(spaceId: string | undefined, taskId: string) {
+  return useQuery({
+    queryKey: [spaceId, "task", taskId],
+    queryFn: () => api<{ today: string; task: TaskView }>(`/spaces/${spaceId}/tasks/${taskId}`),
+    enabled: !!spaceId,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
+  });
+}
+
+export function useRewards(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "rewards"],
+    queryFn: () => api<{ owedToMe: RewardTicket[]; iOwe: RewardTicket[] }>(`/spaces/${spaceId}/rewards`),
+    enabled: !!spaceId,
+  });
+}
+
+export type TaskAction =
+  | "take"
+  | "accept"
+  | "counter"
+  | "acceptTerms"
+  | "propose"
+  | "decline"
+  | "done"
+  | "confirm"
+  | "reject"
+  | "cancel"
+  | "rewardGiven";
+
+/** Крок із таблиці 4.2. Після нього скидаємо всі дані цієї халабуди: справа могла переїхати між розділами. */
+export function useTaskAction(spaceId: string | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, action, reward, due }: { taskId: string; action: TaskAction; reward?: string | null; due?: string | null }) =>
+      api(`/spaces/${spaceId}/tasks/${taskId}/actions`, { method: "POST", body: JSON.stringify({ action, reward, due }) }),
+    onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
   });
 }

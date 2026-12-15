@@ -32,6 +32,12 @@ jobs:
         run: npm run check
       - name: Тести домену на Postgres
         run: npm test
+      - name: Наскрізні сценарії
+        run: |
+          npx playwright install --with-deps --only-shell chromium
+          npm run e2e
+        env:
+          E2E_DATABASE_URL: postgresql://khalabuda:khalabuda@localhost:5432/khalabuda_e2e
       - name: Збірка
         run: npm run build
 

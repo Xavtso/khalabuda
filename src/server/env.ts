@@ -27,7 +27,8 @@ export function adminChatId(): string {
 
 /** Імʼя бота для посилань t.me/<бот>?startapp=. Порожнє лише в розробці без бота. */
 export function botUsername(): string {
-  return process.env.BOT_USERNAME ?? "";
+  // BotFather показує імʼя з @, і його так і копіюють; у t.me/<бот> @ ламає посилання.
+  return (process.env.BOT_USERNAME ?? "").replace(/^@/, "");
 }
 
 export function filesDir(): string {

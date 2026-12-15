@@ -26,16 +26,21 @@ const routes = globSync("**/route.ts", { cwd: ROOT }).map((file) => {
 describe("T2. Чужа халабуда", () => {
   let token = "";
   const ids: Record<string, string> = {};
+  let ownSpaceId = "";
 
   beforeAll(async () => {
     await resetDb();
     const [taras, olya] = [await person("Тарас"), await person("Оля")];
-    await household(taras, [{ ...olya, plaid: "BLUE" }]);
+    ownSpaceId = (await household(taras, [{ ...olya, plaid: "BLUE" }])).id;
 
     const [ihor, marta] = [await person("Ігор"), await person("Марта")];
     const foreign = await household(ihor, [{ ...marta, plaid: "TEAL" }]);
     ids.spaceId = foreign.id;
     ids.memberId = (await member(marta.userId, foreign.id)).id;
+    const ihorHere = await member(ihor.userId, foreign.id);
+    ids.taskId = (
+      await testDb.task.create({ data: { spaceId: foreign.id, createdById: ihorHere.id, assigneeId: ids.memberId, title: "Чуже", status: "REQUESTED" } })
+    ).id;
 
     token = "t2-session-token";
     await testDb.session.create({
@@ -78,6 +83,15 @@ describe("T2. Чужа халабуда", () => {
         const [theirs, missing] = [await call(ids), await call(nobody)];
         expect(theirs.status, `${method} ${route.url} з чужим id`).toBe(404);
         expect(theirs, `${method} ${route.url}: чуже й неіснуюче мусять бути однакові`).toEqual(missing);
+
+        // Своя халабуда в адресі, а справа чи людина з чужої: те саме, що й неіснуюче.
+        if (route.params.length > 1) {
+          const mixed = { ...ids, spaceId: ownSpaceId };
+          const mixedMissing = { ...nobody, spaceId: ownSpaceId };
+          const [theirsHere, missingHere] = [await call(mixed), await call(mixedMissing)];
+          expect(theirsHere.status, `${method} ${route.url} зі своєю халабудою й чужим id`).toBe(404);
+          expect(theirsHere).toEqual(missingHere);
+        }
       }
     });
   }

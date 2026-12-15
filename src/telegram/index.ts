@@ -5,7 +5,7 @@ type ColorScheme = "light" | "dark";
 
 interface WebApp {
   initData: string;
-  initDataUnsafe: { start_param?: string };
+  initDataUnsafe: { start_param?: string; user?: { allows_write_to_pm?: boolean } };
   colorScheme: ColorScheme;
   version: string;
   isVersionAtLeast(version: string): boolean;
@@ -21,6 +21,7 @@ interface WebApp {
   BackButton: { show(): void; hide(): void; onClick(handler: () => void): void; offClick(handler: () => void): void };
   openTelegramLink(url: string): void;
   showConfirm(message: string, callback: (ok: boolean) => void): void;
+  requestWriteAccess?(callback?: (allowed: boolean) => void): void;
 }
 
 function webApp(): WebApp | null {
@@ -56,13 +57,17 @@ export function onColorSchemeChange(handler: () => void): () => void {
   return () => query.removeEventListener("change", handler);
 }
 
-/** Готовність: показати застосунок, розгорнути на весь екран і не згортати вікно гортанням аркуша. */
+/** Розгорнути на весь екран і не згортати вікно гортанням аркуша. */
 export function start(): void {
   const app = webApp();
   if (!app) return;
-  app.ready();
   app.expand();
   if (app.isVersionAtLeast("7.7")) app.disableVerticalSwipes();
+}
+
+/** Прибрати екран запуску Telegram. Клич, коли перший екран уже з даними, інакше між ними блимне порожнеча. */
+export function ready(): void {
+  webApp()?.ready();
 }
 
 /** Фарбує шапку, фон і нижню смугу Telegram під тему застосунку. */
@@ -117,4 +122,15 @@ export function confirm(message: string): Promise<boolean> {
   const app = webApp();
   if (!app || !app.isVersionAtLeast("6.2")) return Promise.resolve(window.confirm(message));
   return new Promise((resolve) => app.showConfirm(message, resolve));
+}
+
+/**
+ * Бот пише лише тим, хто дозволив. Хто прийшов за посиланням-запрошенням і бота не запускав,
+ * того питаємо один раз після входу (4.8).
+ */
+export function askWriteAccess(): void {
+  const app = webApp();
+  if (!app?.requestWriteAccess || app.initDataUnsafe.user?.allows_write_to_pm !== false) return;
+  if (!app.isVersionAtLeast("6.9")) return;
+  app.requestWriteAccess();
 }

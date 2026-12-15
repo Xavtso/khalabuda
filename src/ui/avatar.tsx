@@ -9,8 +9,11 @@ export const plaidClass = (plaid: Plaid) => `plaid plaid-${plaid.toLowerCase()}`
 // Біла літера на медовій не читається (контраст 2,5), тому там темна.
 const letterColor = (plaid: Plaid) => (plaid === "AMBER" ? "var(--goldink)" : "var(--white)");
 
-/** Аватарка: кружечок у клітинку людини з першою літерою імені. Розмір як у макетах: 32, 34, 36, 56. */
-export function Avatar({ plaid, name, size = 36 }: { plaid: Plaid; name: string; size?: number }) {
+/**
+ * Аватарка: кружечок у клітинку людини з першою літерою імені. Розмір як у макетах: 32, 34, 36, 56.
+ * plaid null — людина вийшла й клітинку звільнила: сірий кружечок, щоб в історії її було видно.
+ */
+export function Avatar({ plaid, name, size = 36 }: { plaid: Plaid | null; name: string; size?: number }) {
   const style = {
     width: size,
     height: size,
@@ -18,11 +21,11 @@ export function Avatar({ plaid, name, size = 36 }: { plaid: Plaid; name: string;
     "--s": size / 72,
   } as CSSProperties;
   return (
-    <span role="img" aria-label={name} className={`${plaidClass(plaid)} box-border flex flex-none rounded-full`} style={style}>
+    <span role="img" aria-label={name} className={`${plaid ? plaidClass(plaid) : "bg-fill"} box-border flex flex-none rounded-full`} style={style}>
       <span
         aria-hidden="true"
         className="flex flex-1 items-center justify-center rounded-full leading-none font-bold"
-        style={{ background: "var(--p)", color: letterColor(plaid), fontSize: Math.round(size * 0.42) }}
+        style={{ background: plaid ? "var(--p)" : "var(--fill)", color: plaid ? letterColor(plaid) : "var(--muted)", fontSize: Math.round(size * 0.42) }}
       >
         {name.trim().charAt(0).toUpperCase()}
       </span>

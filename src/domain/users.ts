@@ -5,3 +5,11 @@ import type { Db } from "@/server/db";
 export async function setTheme(db: Db, _now: Date, actor: { userId: string }, theme: Theme) {
   await db.user.update({ where: { id: actor.userId }, data: { theme } });
 }
+
+/** Людина сама натиснула /start: бот знову може їй писати (після 403 ми замовкли). */
+export async function unblockBot(db: Db, telegramId: string) {
+  await db.user.updateMany({
+    where: { botBlockedAt: { not: null }, identities: { some: { provider: "TELEGRAM", providerUserId: telegramId } } },
+    data: { botBlockedAt: null },
+  });
+}
