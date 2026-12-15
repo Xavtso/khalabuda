@@ -15,11 +15,14 @@ const TABS: { key: TabKey; href: string; label: string; Icon: ComponentType<{ si
   { key: "wishes", href: "/wishes", label: "Вішліст", Icon: Gift },
 ];
 
+// Розділи вже зроблених етапів. Кожен етап додає сюди свою вкладку.
+const BUILT: TabKey[] = ["home", "shopping"];
+
 /**
  * Нижні вкладки. Показуємо лише розділи вже зроблених етапів; поки розділ один, вкладок немає зовсім.
  * Над ними прозорий перехід у колір екрана, щоб список не різався об край.
  */
-export function TabBar({ visible }: { visible: TabKey[] }) {
+export function TabBar({ visible = BUILT }: { visible?: TabKey[] }) {
   const pathname = usePathname();
   const tabs = TABS.filter((tab) => visible.includes(tab.key));
   if (tabs.length < 2) return null;

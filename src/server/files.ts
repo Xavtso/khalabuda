@@ -1,6 +1,7 @@
-import { createHmac, timingSafeEqual } from "node:crypto";
-import { readFile } from "node:fs/promises";
+import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import sharp from "sharp";
 import { addDays, ceilToHour } from "@/domain/time";
 import { botToken, filesDir } from "./env";
 
@@ -33,4 +34,27 @@ export function checkFileUrl(name: string, expiresParam: string, signature: stri
 
 export function readStoredFile(name: string): Promise<Buffer> {
   return readFile(path.join(filesDir(), name));
+}
+
+// Більше телефон не надішле навіть з камери на 200 Мп; більше нам і не треба.
+export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
+// Картинка в списку 36 px, у формі 96 px: 512 вистачить і на екрани з потрійною щільністю.
+const PHOTO_SIDE = 512;
+
+/**
+ * Зберігає фото як <uuid>.webp: повертає за EXIF, зменшує, прибирає метадані (там буває геопозиція).
+ * Не картинка — null.
+ */
+export async function storePhoto(bytes: Buffer): Promise<string | null> {
+  const webp = await sharp(bytes, { limitInputPixels: 50_000_000 })
+    .rotate()
+    .resize(PHOTO_SIDE, PHOTO_SIDE, { fit: "inside", withoutEnlargement: true })
+    .webp({ quality: 80 })
+    .toBuffer()
+    .catch(() => null);
+  if (!webp) return null;
+  const name = `${randomUUID()}.webp`;
+  await mkdir(filesDir(), { recursive: true });
+  await writeFile(path.join(filesDir(), name), webp);
+  return name;
 }

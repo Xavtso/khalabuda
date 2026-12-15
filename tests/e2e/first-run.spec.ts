@@ -1,11 +1,5 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
-
-// Поза Telegram застосунок входить як ?as=<id>&name=<імʼя> (лише next dev), а запрошення бере з ?startapp=.
-async function open(browser: Browser, as: number, name: string, extra = ""): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto(`/?as=${as}&name=${encodeURIComponent(name)}${extra}`);
-  return page;
-}
+import { expect, test } from "@playwright/test";
+import { open } from "./people";
 
 test("E1. Новачок за посиланням обирає клітинку, бачить просьбу, погоджується, виконує", async ({ browser }) => {
   // Віталій ставить халабуду й кличе ще когось. Поза Telegram посилання показує prompt.

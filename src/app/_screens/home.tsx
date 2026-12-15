@@ -75,7 +75,7 @@ export function HomeScreen({ spaceId }: { spaceId: string | undefined }) {
           <Skeleton className="-mt-2 h-[60px] rounded-[22px]" />
         )}
       </main>
-      <TabBar visible={["home"]} />
+      <TabBar />
       {adding && spaceId && data && home && (
         <TaskForm
           spaceId={spaceId}

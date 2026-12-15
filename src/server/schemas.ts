@@ -19,3 +19,15 @@ export const TaskActionSchema = z.object({
   reward: Text.nullable().optional(),
   due: Day.optional(),
 });
+
+export const ShoppingItemSchema = z.object({
+  name: Text,
+  amount: z.number().nullable(),
+  unit: z.string().max(20).nullable(),
+  details: Text.nullable(),
+  brand: Text.nullable(),
+  priority: z.enum(["NEED", "WANT"]),
+  photo: z.string().max(64).nullable().optional(),
+});
+
+export const BoughtSchema = z.object({ bought: z.boolean() });

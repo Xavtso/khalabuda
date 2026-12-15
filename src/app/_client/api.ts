@@ -74,7 +74,7 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   const send = () =>
     request(`/api/v1${path}`, {
       ...init,
-      headers: { ...init.headers, authorization: `Bearer ${token}`, ...(init.body ? { "content-type": "application/json" } : {}) },
+      headers: { ...init.headers, authorization: `Bearer ${token}`, ...(typeof init.body === "string" ? { "content-type": "application/json" } : {}) },
     });
   let res = await send();
   if (res.status === 401) {

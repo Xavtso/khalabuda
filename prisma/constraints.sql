@@ -19,3 +19,6 @@ ALTER TABLE "TaskSeries" ADD CONSTRAINT "TaskSeries_rule" CHECK (
 
 -- Черга сповіщень: worker читає лише ненадіслані.
 CREATE INDEX "Notification_pending" ON "Notification" ("sendAt") WHERE "sentAt" IS NULL;
+
+-- Продукт у списку покупок лише раз (міграція 20261215150000_shopping_one_active).
+CREATE UNIQUE INDEX "ShoppingItem_one_active_per_product" ON "ShoppingItem" ("productId") WHERE "boughtAt" IS NULL;

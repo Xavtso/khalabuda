@@ -144,3 +144,63 @@ export function useTaskAction(spaceId: string | undefined) {
     onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
   });
 }
+
+// ---------- Покупки ----------
+
+export type ItemPriority = "NEED" | "WANT";
+
+export interface ShoppingItemView {
+  id: string;
+  name: string;
+  amount: number | null;
+  unit: string | null;
+  details: string | null;
+  brand: string | null;
+  priority: ItemPriority;
+  picture: string | null;
+  addedBy: Person;
+  boughtBy: Person | null;
+}
+
+export interface ProductHint {
+  name: string;
+  picture: string | null;
+}
+
+export interface ShoppingList {
+  need: ShoppingItemView[];
+  want: ShoppingItemView[];
+  cart: ShoppingItemView[];
+  usual: ProductHint[];
+}
+
+export interface ItemInput {
+  name: string;
+  amount: number | null;
+  unit: string | null;
+  details: string | null;
+  brand: string | null;
+  priority: ItemPriority;
+  photo?: string | null;
+}
+
+export type BoughtResult = { state: "bought" } | { state: "already"; by: Person | null } | { state: "returned" };
+
+export function useShopping(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "shopping"],
+    queryFn: () => api<ShoppingList>(`/spaces/${spaceId}/shopping`),
+    enabled: !!spaceId,
+  });
+}
+
+/** Назви для підказок у формі. Міняються лише тоді, коли хтось додає новий продукт. */
+export function useProductHints(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "products"],
+    queryFn: () => api<ProductHint[]>(`/spaces/${spaceId}/products`),
+    enabled: !!spaceId,
+    staleTime: 5 * 60_000,
+    refetchInterval: false,
+  });
+}
