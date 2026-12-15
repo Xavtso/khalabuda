@@ -8,10 +8,11 @@ import { useCallback } from "react";
 import * as telegram from "@/telegram";
 import { Avatar, PLAIDS, PlaidSwatch, PLAID_NAMES, type Plaid } from "@/ui/avatar";
 import { Card, SectionTitle } from "@/ui/card";
+import { ToggleRow } from "@/ui/controls";
 import { Screen } from "@/ui/screen";
 import { Skeleton } from "@/ui/skeleton";
 import { api } from "../_client/api";
-import { useCurrentSpaceId, useMe, useSpace, type Me } from "../_client/data";
+import { useCurrentSpaceId, useMe, useSpace, type Me, type SpaceView } from "../_client/data";
 import type { ThemePreference } from "../_client/theme";
 
 export default function Settings() {
@@ -34,6 +35,14 @@ export default function Settings() {
       client.setQueryData<Me>(["me"], (old) => (old ? { ...old, user: { ...old.user, theme: next } } : old));
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["me"] }),
+  });
+
+  const stats = useMutation({
+    mutationFn: (statsEnabled: boolean) => api(`/spaces/${spaceId}`, { method: "PATCH", body: JSON.stringify({ statsEnabled }) }),
+    onMutate: (statsEnabled) => {
+      client.setQueryData<SpaceView>([spaceId, "space"], (old) => (old ? { ...old, space: { ...old.space, statsEnabled } } : old));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
   });
 
   const leave = useMutation({
@@ -114,6 +123,16 @@ export default function Settings() {
             <span className="t-sub">{data?.members.length ?? ""}</span>
             <CaretRight size={18} weight="bold" className="text-faint" aria-hidden="true" />
           </Link>
+          {data && (
+            <div className="shadow-[0_1px_0_var(--line)]">
+              <ToggleRow
+                on={data.space.statsEnabled}
+                onChange={(on) => stats.mutate(on)}
+                title="Статистика"
+                subtitle="хто скільки зробив, бачать усі"
+              />
+            </div>
+          )}
           <button
             type="button"
             disabled={leave.isPending || !spaceId}

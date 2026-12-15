@@ -81,3 +81,19 @@ export function DebtTicket({
     </li>
   );
 }
+
+/** Золотий квиток «Найчастіша нагорода» внизу статистики. */
+export function TopPrize({ picture, prize }: { picture: string; prize: string }) {
+  return (
+    <section className="flex-none drop-shadow-[0_2px_5px_color-mix(in_srgb,var(--shade)_10%,transparent)]">
+      <div className="flex min-h-[76px] items-center gap-3.5 rounded-[18px] bg-gold px-[26px] text-goldink" style={masked(8)}>
+        {/* eslint-disable-next-line @next/next/no-img-element -- статична картинка з public/pictures */}
+        <img src={picture} alt="" className="size-11 flex-none object-contain" />
+        <span className="min-w-0 flex-1 py-2">
+          <span className="block text-[14px] leading-[18px]">Найчастіша нагорода</span>
+          <span className="block text-[20px] leading-[26px] font-[750] break-words">{prize}</span>
+        </span>
+      </div>
+    </section>
+  );
+}

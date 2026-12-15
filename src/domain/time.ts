@@ -78,6 +78,12 @@ export function weekdayOf(date: string): number {
   return day === 0 ? 7 : day;
 }
 
+/** Перше число місяця, що на back місяців раніше за місяць date: «2026-12-15», 5 → «2026-07-01». */
+export function monthStart(date: string, back = 0): string {
+  const index = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 - back;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
+}
+
 /** Мить, коли в халабуді настає date о time. Переведення годинників враховано. */
 export function zonedInstant(date: string, time: string, timeZone: string): Date {
   const wanted = Date.parse(`${date}T${time}:00Z`);
@@ -345,6 +351,11 @@ export function weekStart(date: string): string {
 }
 
 const MONTH_TITLES = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+
+/** «грудень»: «за грудень» у статистиці. */
+export function monthName(date: string): string {
+  return MONTH_TITLES[Number(date.slice(5, 7)) - 1].toLowerCase();
+}
 
 /** «Грудень 2026»: заголовок місяця в календарику форми. */
 export function monthTitle(date: string): string {

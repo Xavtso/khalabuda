@@ -1,11 +1,12 @@
 "use client";
 
-import { UserPlus } from "@phosphor-icons/react";
+import { CaretRight, UserPlus } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useState } from "react";
+import { useCallback, useState, type CSSProperties } from "react";
 import * as telegram from "@/telegram";
-import { Avatar } from "@/ui/avatar";
+import { Avatar, plaidClass } from "@/ui/avatar";
 import { Button } from "@/ui/button";
 import { Card } from "@/ui/card";
 import { Segmented } from "@/ui/controls";
@@ -14,7 +15,7 @@ import { Sheet } from "@/ui/sheet";
 import { SkeletonRows } from "@/ui/skeleton";
 import { DebtTicket } from "@/ui/ticket";
 import { api } from "../_client/api";
-import { useCurrentSpaceId, useRewards, useSpace, useTaskAction, type RewardTicket, type SpaceView } from "../_client/data";
+import { useCurrentSpaceId, useRewards, useSpace, useStats, useTaskAction, type RewardTicket, type SpaceView } from "../_client/data";
 import { byGender, dative, memberNote } from "../_client/people";
 
 type Member = SpaceView["members"][number];
@@ -85,11 +86,41 @@ export default function Family() {
           )}
         </Card>
       )}
+      {data?.space.statsEnabled && spaceId && <WeekShare spaceId={spaceId} />}
       {data && spaceId && <Debts spaceId={spaceId} me={data.members.find((m) => m.isMe)} />}
       {editing && spaceId && (
         <MemberSheet key={editing.id} spaceId={spaceId} member={editing} onClose={() => setEditingId(null)} />
       )}
     </Screen>
+  );
+}
+
+/** Рядок «Хто скільки зробив»: смужка часток за тиждень, веде на статистику. */
+function WeekShare({ spaceId }: { spaceId: string }) {
+  const stats = useStats(spaceId, "week");
+  const people = stats.data?.people ?? [];
+  const sum = people.reduce((a, p) => a + p.total, 0);
+  return (
+    <Link href="/family/stats" className="flex flex-none flex-col gap-3 rounded-[22px] bg-surface px-4 pt-3.5 pb-4 text-ink no-underline">
+      <span className="flex items-center gap-2">
+        <span className="t-head flex-1">Хто скільки зробив</span>
+        <span className="t-sub">за тиждень</span>
+        <CaretRight size={18} weight="bold" className="flex-none text-faint" aria-hidden="true" />
+      </span>
+      <span aria-hidden="true" className="flex h-[22px] gap-[3px]">
+        {people.map((p) => {
+          // Поки ніхто нічого не зробив, смужка ділиться порівну.
+          const share = sum ? p.total : 1;
+          return share ? (
+            <span
+              key={p.id}
+              className={`${p.plaid ? plaidClass(p.plaid) : "bg-fill"} rounded-[7px]`}
+              style={{ flex: share, "--s": 0.6 } as CSSProperties}
+            />
+          ) : null;
+        })}
+      </span>
+    </Link>
   );
 }
 

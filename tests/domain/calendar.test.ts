@@ -4,6 +4,7 @@ import { calendarDays, createEvent, deleteEvent, eventView, updateEvent, type Ev
 import type { Member } from "@/domain/members";
 import { digestText } from "@/domain/notifications";
 import { eventFromSentence } from "@/domain/sentence";
+import { spaceStats } from "@/domain/stats";
 import { resetDb, testDb } from "../helpers/db";
 import { household, member, person } from "../helpers/people";
 
@@ -131,5 +132,15 @@ describe("T16. Сюрприз", () => {
     expect(forOlya).toContain('"busy":true');
 
     expect(JSON.stringify(await seen(taras))).toContain("Вечеря на даху");
+
+    // Статистика: імена в ній бачать усі, тож видати сюрприз може лише +1 Тарасові в «спільних планах».
+    const plans = async (at: Date) => {
+      const stats = await spaceStats(testDb, at, olya, "week");
+      for (const secret of ["Вечеря", "даху", "Подолі"]) expect(JSON.stringify(stats)).not.toContain(secret);
+      return stats.people.find((p) => p.id === taras.id)?.counts.plans;
+    };
+    expect(await plans(now)).toBe(0);
+    // Вечеря минула: тепер можна.
+    expect(await plans(new Date("2026-12-16T22:00:00+02:00"))).toBe(1);
   });
 });
