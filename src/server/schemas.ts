@@ -31,3 +31,15 @@ export const ShoppingItemSchema = z.object({
 });
 
 export const BoughtSchema = z.object({ bought: z.boolean() });
+
+export const SeriesSchema = z.object({
+  title: Text,
+  freq: z.enum(["DAILY", "WEEKLY", "MONTHLY"]),
+  weekdays: z.array(z.number().int()).max(7),
+  reward: Text.nullable(),
+  queue: z.array(z.string().max(64)).max(12),
+});
+
+export const AgreeSchema = z.object({ agree: z.boolean() });
+
+export const QueueActionSchema = z.object({ action: z.enum(["askSwap", "agreeSwap", "declineSwap", "cancelSwap", "undo"]) });

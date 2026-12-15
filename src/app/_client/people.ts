@@ -38,6 +38,22 @@ export function dative(raw: string): string {
   return name;
 }
 
+/** Орудний відмінок для «Помінятись з Олею», «з Тарасом». */
+export function instrumental(raw: string): string {
+  const name = raw.trim();
+  if (!cyrillic(name)) return name;
+  if (/[аеєиіїоуюя]я$/i.test(name)) return name.slice(0, -1) + "єю";
+  if (/я$/i.test(name)) return name.slice(0, -1) + "ею";
+  if (/[жчшщ]а$/i.test(name)) return name.slice(0, -1) + "ею";
+  if (/а$/i.test(name)) return name.slice(0, -1) + "ою";
+  if (/й$/i.test(name)) return name.slice(0, -1) + "єм";
+  if (/ь$/i.test(name)) return name.slice(0, -1) + "ем";
+  if (/о$/i.test(name)) return name.slice(0, -1) + "ом";
+  if (/[жчшщц]$/i.test(name)) return name + "ем";
+  if (/[бвгґдзклмнпрстфх]$/i.test(name)) return name + "ом";
+  return name;
+}
+
 /** Підпис під імʼям у «Своїх». */
 export function memberNote(member: { displayName: string; role: Role; isMe: boolean }): string | undefined {
   if (member.isMe) return "Це ти";

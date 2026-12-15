@@ -78,11 +78,34 @@ export interface TaskView {
   rewardGivenAt: string | null;
   author: Person;
   assignee: Person | null;
+  /** Справа з черги: рядок веде на екран черги. */
+  seriesId: string | null;
+}
+
+export interface QueueInvite {
+  seriesId: string;
+  title: string;
+  schedule: string;
+  reward: string | null;
+  author: Person;
+}
+
+export interface SwapAsk {
+  taskId: string;
+  seriesId: string;
+  title: string;
+  from: Person;
+  /** Мій день, який я беру, і його день, який віддаю: «сьогодні», «пт 18». */
+  take: string;
+  give: string | null;
 }
 
 export interface HomeTasks {
   today: string;
   asks: TaskView[];
+  invites: QueueInvite[];
+  swaps: SwapAsk[];
+  queueNext: Record<string, { id: string | null; name: string; when: string }>;
   mine: TaskView[];
   later: TaskView[];
   requests: TaskView[];
@@ -141,6 +164,68 @@ export function useTaskAction(spaceId: string | undefined) {
   return useMutation({
     mutationFn: ({ taskId, action, reward, due }: { taskId: string; action: TaskAction; reward?: string | null; due?: string | null }) =>
       api(`/spaces/${spaceId}/tasks/${taskId}/actions`, { method: "POST", body: JSON.stringify({ action, reward, due }) }),
+    onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
+  });
+}
+
+// ---------- Черги ----------
+
+export type RepeatFreq = "DAILY" | "WEEKLY" | "MONTHLY";
+
+export interface SeriesView {
+  today: string;
+  id: string;
+  title: string;
+  reward: string | null;
+  schedule: string;
+  freq: RepeatFreq;
+  weekdays: number[];
+  archived: boolean;
+  swapping: boolean;
+  author: Person;
+  members: { person: Person; accepted: boolean }[];
+  invited: boolean;
+  open: { id: string; dueDate: string | null; assignee: Person | null; swapTo: Person | null; status: TaskStatus } | null;
+  upcoming: { date: string; label: string; person: Person | null }[];
+  history: { person: Person | null; date: string }[];
+  justDone: { taskId: string; date: string } | null;
+}
+
+export interface SeriesInput {
+  title: string;
+  freq: RepeatFreq;
+  weekdays: number[];
+  reward: string | null;
+  queue: string[];
+}
+
+export function useSeries(spaceId: string | undefined, seriesId: string) {
+  return useQuery({
+    queryKey: [spaceId, "series", seriesId],
+    queryFn: () => api<SeriesView>(`/spaces/${spaceId}/series/${seriesId}`),
+    enabled: !!spaceId,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
+  });
+}
+
+export type QueueAction = "askSwap" | "agreeSwap" | "declineSwap" | "cancelSwap" | "undo";
+
+/** Обмін днем і «Повернути». Після них скидаємо дані халабуди: справа могла перейти до іншої людини. */
+export function useQueueAction(spaceId: string | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ taskId, action }: { taskId: string; action: QueueAction }) =>
+      api(`/spaces/${spaceId}/tasks/${taskId}/queue`, { method: "POST", body: JSON.stringify({ action }) }),
+    onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
+  });
+}
+
+/** «Домовились» чи «Не можу» на запрошення в чергу. */
+export function useSeriesAnswer(spaceId: string | undefined) {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: ({ seriesId, agree }: { seriesId: string; agree: boolean }) =>
+      api(`/spaces/${spaceId}/series/${seriesId}/answer`, { method: "POST", body: JSON.stringify({ agree }) }),
     onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
   });
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, GearSix, PlusCircle } from "@phosphor-icons/react";
+import { Check, GearSix, PlusCircle, Repeat } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 import { dayName, dayWhen, formatDayTitle } from "@/domain/time";
@@ -11,7 +11,18 @@ import { Card, SectionTitle } from "@/ui/card";
 import { Skeleton } from "@/ui/skeleton";
 import { TabBar } from "@/ui/tabs";
 import { RewardTicket } from "@/ui/ticket";
-import { useHomeTasks, useSpace, useTaskAction, type TaskView } from "../_client/data";
+import {
+  useHomeTasks,
+  useQueueAction,
+  useSeriesAnswer,
+  useSpace,
+  useTaskAction,
+  type HomeTasks,
+  type QueueInvite,
+  type SwapAsk,
+  type TaskView,
+} from "../_client/data";
+import { byGender } from "../_client/people";
 import { dueOnCard, promised } from "../_client/task-text";
 import { TaskForm } from "./task-form";
 
@@ -57,16 +68,28 @@ export function HomeScreen({ spaceId }: { spaceId: string | undefined }) {
 
         {home && spaceId ? (
           <>
-            {home.asks.length > 0 && (
+            {home.asks.length + home.invites.length + home.swaps.length > 0 && (
               <div className="-mt-2 flex flex-col gap-2.5">
                 {home.asks.map((t) => (
                   <AskCard key={t.id} spaceId={spaceId} task={t} today={home.today} />
                 ))}
+                {home.invites.map((i) => (
+                  <InviteCard key={i.seriesId} spaceId={spaceId} invite={i} />
+                ))}
+                {home.swaps.map((s) => (
+                  <SwapCard key={s.taskId} spaceId={spaceId} ask={s} />
+                ))}
               </div>
             )}
-            <TodaySection spaceId={spaceId} tasks={home.mine} today={home.today} onAdd={() => setAdding(true)} first={home.asks.length === 0} />
+            <TodaySection
+              spaceId={spaceId}
+              home={home}
+              me={data?.me.id ?? ""}
+              onAdd={() => setAdding(true)}
+              first={home.asks.length + home.invites.length + home.swaps.length === 0}
+            />
             {home.later.length > 0 && (
-              <TaskList title="Пізніше" spaceId={spaceId} tasks={home.later} today={home.today} trailingDay />
+              <TaskList title="Пізніше" spaceId={spaceId} tasks={home.later} home={home} me={data?.me.id ?? ""} trailingDay />
             )}
             {home.requests.length > 0 && <RequestsSection tasks={home.requests} />}
             {home.open.length > 0 && <OpenSection spaceId={spaceId} tasks={home.open} />}
@@ -154,6 +177,66 @@ function AskCard({ spaceId, task, today }: { spaceId: string; task: TaskView; to
   );
 }
 
+/** Запрошення в чергу: як просьба, лише погоджуються один раз на всю чергу. */
+function InviteCard({ spaceId, invite }: { spaceId: string; invite: QueueInvite }) {
+  const answer = useSeriesAnswer(spaceId);
+  const busy = answer.isPending;
+  return (
+    <Card className="flex flex-col gap-4 p-[18px]">
+      <Link href={`/chores/${invite.seriesId}`} className="flex flex-col gap-3 text-ink no-underline">
+        <span className="flex items-center gap-2.5">
+          <Avatar plaid={invite.author.plaid} name={invite.author.name} size={32} />
+          <span className="t-sub m-0 flex-1">{invite.author.name} кличе в чергу</span>
+          {invite.reward && <RewardTicket>{invite.reward}</RewardTicket>}
+        </span>
+        <span className="flex flex-col gap-1">
+          <span className="text-[24px] leading-[30px] font-bold tracking-[-0.01em]">{invite.title}</span>
+          <span className="t-sub m-0">{invite.schedule}</span>
+        </span>
+      </Link>
+      <div className="flex gap-2">
+        <Button className="flex-1" disabled={busy} onClick={() => answer.mutate({ seriesId: invite.seriesId, agree: true })}>
+          Домовились
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => answer.mutate({ seriesId: invite.seriesId, agree: false })}>
+          Не можу
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
+/** Прохання помінятись днем: я беру його день, він мій. */
+function SwapCard({ spaceId, ask }: { spaceId: string; ask: SwapAsk }) {
+  const queue = useQueueAction(spaceId);
+  const busy = queue.isPending;
+  return (
+    <Card className="flex flex-col gap-4 p-[18px]">
+      <Link href={`/chores/${ask.seriesId}`} className="flex flex-col gap-3 text-ink no-underline">
+        <span className="flex items-center gap-2.5">
+          <Avatar plaid={ask.from.plaid} name={ask.from.name} size={32} />
+          <span className="t-sub m-0 flex-1">{ask.from.name} просить помінятись</span>
+        </span>
+        <span className="flex flex-col gap-1">
+          <span className="text-[24px] leading-[30px] font-bold tracking-[-0.01em]">{ask.title}</span>
+          <span className="t-sub m-0">
+            Ти — {ask.take}
+            {ask.give && `, ${ask.from.name} — ${ask.give}`}
+          </span>
+        </span>
+      </Link>
+      <div className="flex gap-2">
+        <Button className="flex-1" disabled={busy} onClick={() => queue.mutate({ taskId: ask.taskId, action: "agreeSwap" })}>
+          Домовились
+        </Button>
+        <Button variant="secondary" disabled={busy} onClick={() => queue.mutate({ taskId: ask.taskId, action: "declineSwap" })}>
+          Не можу
+        </Button>
+      </div>
+    </Card>
+  );
+}
+
 /** Кружечок «Зроблено». Зелений із галочкою — уже зроблено; торг ще триває — не натискається. */
 function DoneCircle({ spaceId, task }: { spaceId: string; task: TaskView }) {
   const action = useTaskAction(spaceId);
@@ -177,7 +260,13 @@ function DoneCircle({ spaceId, task }: { spaceId: string; task: TaskView }) {
   );
 }
 
-function subtitle(task: TaskView, today: string): string | null {
+function subtitle(task: TaskView, today: string, home: HomeTasks, me: string): string | null {
+  if (task.seriesId) {
+    if (task.status !== "DONE") return "твоя черга";
+    const next = home.queueNext[task.seriesId];
+    if (!next) return null;
+    return next.id && next.id !== me ? `${byGender(next.name, "наступний", "наступна")} ${next.name}, ${next.when}` : `наступний раз ${next.when}`;
+  }
   const author = task.author.id === task.assignee?.id ? null : task.author.name;
   if (task.status === "COUNTERED" && author) return `чекаємо, що скаже ${author}`;
   if (task.status === "SUBMITTED" && author) return `чекаємо, поки ${author} підтвердить`;
@@ -185,15 +274,19 @@ function subtitle(task: TaskView, today: string): string | null {
   return null;
 }
 
+/** Куди веде рядок: справа з черги відкриває свою чергу. */
+export const taskHref = (task: TaskView) => (task.seriesId ? `/chores/${task.seriesId}` : `/tasks/${task.id}`);
+
 /** Рядок справи: кружечок окремо, решта рядка відкриває справу. */
-function TaskRow({ spaceId, task, today, trailingDay }: { spaceId: string; task: TaskView; today: string; trailingDay?: boolean }) {
+function TaskRow({ spaceId, task, home, me, trailingDay }: { spaceId: string; task: TaskView; home: HomeTasks; me: string; trailingDay?: boolean }) {
+  const today = home.today;
   const done = task.status === "SUBMITTED" || task.status === "DONE";
-  const note = subtitle(task, today);
+  const note = subtitle(task, today, home, me);
   const prize = promised(task);
   return (
     <li className="flex min-h-14 items-center gap-3.5 pl-4 shadow-[0_1px_0_var(--line)]">
       <DoneCircle spaceId={spaceId} task={task} />
-      <Link href={`/tasks/${task.id}`} className={`flex flex-1 items-center gap-3 pr-4 text-ink no-underline ${note ? "min-h-16" : "min-h-14"}`}>
+      <Link href={taskHref(task)} className={`flex flex-1 items-center gap-3 pr-4 text-ink no-underline ${note ? "min-h-16" : "min-h-14"}`}>
         <span className="min-w-0 flex-1">
           <span className={`block ${done ? "text-muted line-through" : ""}`}>{task.title}</span>
           {note && <span className="t-foot m-0 block">{note}</span>}
@@ -202,6 +295,8 @@ function TaskRow({ spaceId, task, today, trailingDay }: { spaceId: string; task:
           <RewardTicket>{prize}</RewardTicket>
         ) : trailingDay && task.dueDate ? (
           <span className="t-sub m-0">{dayName(task.dueDate, today)}</span>
+        ) : task.seriesId ? (
+          <Repeat size={22} aria-hidden="true" className="flex-none text-faint" />
         ) : task.dueTime ? (
           <span className="t-sub m-0">{task.dueTime}</span>
         ) : null}
@@ -210,14 +305,28 @@ function TaskRow({ spaceId, task, today, trailingDay }: { spaceId: string; task:
   );
 }
 
-function TaskList({ title, spaceId, tasks, today, trailingDay }: { title: string; spaceId: string; tasks: TaskView[]; today: string; trailingDay?: boolean }) {
+function TaskList({
+  title,
+  spaceId,
+  tasks,
+  home,
+  me,
+  trailingDay,
+}: {
+  title: string;
+  spaceId: string;
+  tasks: TaskView[];
+  home: HomeTasks;
+  me: string;
+  trailingDay?: boolean;
+}) {
   return (
     <section className="flex flex-col gap-2.5">
       <SectionTitle>{title}</SectionTitle>
       <Card>
         <ul className="m-0 list-none p-0">
           {tasks.map((t) => (
-            <TaskRow key={t.id} spaceId={spaceId} task={t} today={today} trailingDay={trailingDay} />
+            <TaskRow key={t.id} spaceId={spaceId} task={t} home={home} me={me} trailingDay={trailingDay} />
           ))}
         </ul>
       </Card>
@@ -239,7 +348,8 @@ function AddRow({ onAdd }: { onAdd: () => void }) {
 }
 
 /** «Сьогодні». Порожньо: «Сьогодні вільно» і «Додати справу» (розділ 7 плану). */
-function TodaySection({ spaceId, tasks, today, onAdd, first }: { spaceId: string; tasks: TaskView[]; today: string; onAdd: () => void; first: boolean }) {
+function TodaySection({ spaceId, home, me, onAdd, first }: { spaceId: string; home: HomeTasks; me: string; onAdd: () => void; first: boolean }) {
+  const tasks = home.mine;
   if (tasks.length === 0) {
     return (
       <Card className={first ? "-mt-2" : ""}>
@@ -254,7 +364,7 @@ function TodaySection({ spaceId, tasks, today, onAdd, first }: { spaceId: string
       <Card>
         <ul className="m-0 list-none p-0">
           {tasks.map((t) => (
-            <TaskRow key={t.id} spaceId={spaceId} task={t} today={today} />
+            <TaskRow key={t.id} spaceId={spaceId} task={t} home={home} me={me} />
           ))}
         </ul>
         <AddRow onAdd={onAdd} />
@@ -303,7 +413,7 @@ function OpenSection({ spaceId, tasks }: { spaceId: string; tasks: TaskView[] })
         const mine = taken.some((x) => x.id === t.id);
         return (
           <Card key={t.id} className="flex items-center gap-3 py-2 pr-2 pl-4">
-            <Link href={`/tasks/${t.id}`} className="min-w-0 flex-1 text-ink no-underline">
+            <Link href={taskHref(t)} className="min-w-0 flex-1 text-ink no-underline">
               {t.title}
             </Link>
             <Button

@@ -1,6 +1,7 @@
 import type { MemberRole, Plaid, Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/server/db";
 import { conflict, forbidden, invalid, isUniqueViolation, notFound } from "./errors";
+import { seriesMoveOut } from "./series";
 
 type Tx = Prisma.TransactionClient;
 
@@ -103,8 +104,10 @@ async function moveOut(tx: Tx, now: Date, spaceId: string, memberId: string) {
   if (!member) throw notFound();
   await tx.membership.update({ where: { id: memberId }, data: { leftAt: now, plaid: null } });
 
+  // Черга не зупиняється через того, хто пішов: його день переходить наступному.
+  await seriesMoveOut(tx, spaceId, memberId);
   await tx.task.updateMany({
-    where: { spaceId, assigneeId: memberId, createdById: { not: memberId }, status: { in: [...UNFINISHED] } },
+    where: { spaceId, assigneeId: memberId, createdById: { not: memberId }, seriesId: null, status: { in: [...UNFINISHED] } },
     data: { assigneeId: null, status: "OPEN", counterReward: null, counterDue: null },
   });
   await tx.task.updateMany({ where: { spaceId, swapToId: memberId }, data: { swapToId: null } });

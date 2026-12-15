@@ -168,3 +168,89 @@ export function weekdayTitle(date: string): string {
   const name = WEEKDAYS[weekdayOf(date) - 1];
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
+
+// ---------- Повтор ----------
+
+export interface RepeatRule {
+  freq: "DAILY" | "WEEKLY" | "MONTHLY";
+  /** 1 — понеділок … 7 — неділя, лише для WEEKLY. */
+  weekdays: number[];
+  /** Лише для MONTHLY. 31 у короткому місяці — останній день. */
+  monthDay: number | null;
+}
+
+function daysInMonth(year: number, month: number): number {
+  return new Date(Date.UTC(year, month, 0)).getUTCDate();
+}
+
+/** День місяця за правилом у цьому році й місяці: «31-го» в лютому стає 28-м чи 29-м. */
+function monthlyDate(year: number, month: number, day: number): string {
+  const d = Math.min(day, daysInMonth(year, month));
+  return `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
+}
+
+/** Перший день за розкладом, не раніший за date. */
+export function firstOnOrAfter(rule: RepeatRule, date: string): string {
+  if (rule.freq === "DAILY") return date;
+  if (rule.freq === "WEEKLY") {
+    for (let i = 0; i < 7; i++) {
+      const d = shiftDate(date, i);
+      if (rule.weekdays.includes(weekdayOf(d))) return d;
+    }
+    throw new Error("тижневий повтор без днів");
+  }
+  const day = rule.monthDay ?? Number(date.slice(8, 10));
+  let year = Number(date.slice(0, 4));
+  let month = Number(date.slice(5, 7));
+  for (;;) {
+    const d = monthlyDate(year, month, day);
+    if (d >= date) return d;
+    month += 1;
+    if (month > 12) [year, month] = [year + 1, 1];
+  }
+}
+
+/** Перший день за розкладом строго після date. */
+export function nextAfter(rule: RepeatRule, date: string): string {
+  return firstOnOrAfter(rule, shiftDate(date, 1));
+}
+
+const EVERY_WEEKDAY = ["щопонеділка", "щовівторка", "щосереди", "щочетверга", "щопʼятниці", "щосуботи", "щонеділі"];
+
+/** «Щовівторка й щопʼятниці», «Щодня», «Щомісяця, 31-го». */
+export function scheduleText(rule: RepeatRule): string {
+  let text: string;
+  if (rule.freq === "DAILY") text = "щодня";
+  else if (rule.freq === "MONTHLY") text = `щомісяця, ${rule.monthDay}-го`;
+  else {
+    const days = [...rule.weekdays].sort((a, b) => a - b).map((d) => EVERY_WEEKDAY[d - 1]);
+    text = days.length > 1 ? `${days.slice(0, -1).join(", ")} й ${days[days.length - 1]}` : days[0];
+  }
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+const WEEKDAYS_SHORT = ["пн", "вт", "ср", "чт", "пт", "сб", "нд"];
+
+/** «сьогодні», «завтра», «пт 18»: дні в черзі. */
+export function queueDay(date: string, today: string): string {
+  if (date === today) return "сьогодні";
+  if (date === shiftDate(today, 1)) return "завтра";
+  return `${WEEKDAYS_SHORT[weekdayOf(date) - 1]} ${Number(date.slice(8, 10))}`;
+}
+
+/** «пт, 11 грудня»: коли зробили. */
+export function pastDay(date: string): string {
+  return `${WEEKDAYS_SHORT[weekdayOf(date) - 1]}, ${dayOfMonth(date)}`;
+}
+
+const MONTHS_SHORT = ["січ", "лют", "бер", "квіт", "трав", "черв", "лип", "серп", "вер", "жовт", "лист", "груд"];
+
+/** «вт 15»: дні в попередньому перегляді черги у формі, де «сьогодні» не пишемо. */
+export function weekdayDay(date: string): string {
+  return `${WEEKDAYS_SHORT[weekdayOf(date) - 1]} ${Number(date.slice(8, 10))}`;
+}
+
+/** «15 груд»: щомісячна черга у формі. */
+export function monthDay(date: string): string {
+  return `${Number(date.slice(8, 10))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`;
+}

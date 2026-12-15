@@ -3,6 +3,7 @@ import type { Db } from "@/server/db";
 import { conflict, invalid, isUniqueViolation, notFound } from "./errors";
 import { isUuid, type Member } from "./members";
 import { notify, type NoticeType } from "./notifications";
+import { advanceSeries, nextAfterDone, queueInvites, swapAsks } from "./series";
 import { DAY_MS, dateFromDb, dateToDb, dayWhen, isDate, localDate, localTime, zonedInstant } from "./time";
 
 type Tx = Prisma.TransactionClient;
@@ -155,7 +156,8 @@ export async function editTask(db: Db, now: Date, actor: Member, taskId: string,
   const data = clean(input);
   return db.$transaction(async (tx) => {
     const task = await lockTask(tx, actor, taskId);
-    if (task.createdById !== actor.id || !EDITABLE.includes(task.status)) throw conflict();
+    // Справу з черги міняють через серію: інакше день і людина розійдуться з розкладом.
+    if (task.createdById !== actor.id || !EDITABLE.includes(task.status) || task.seriesId) throw conflict();
     await checkAssignee(tx, actor, data.assigneeId);
 
     const reward = data.assigneeId === actor.id ? null : data.reward;
@@ -191,6 +193,8 @@ export async function act(db: Db, now: Date, actor: Member, taskId: string, acti
     if (task.createdById === actor.id) role.push("author");
     if (task.assigneeId === actor.id) role.push("assignee");
     if (!rule.from.includes(task.status) || !rule.who.some((w) => role.includes(w))) throw conflict();
+    // Справу з черги не скасовують окремо: тоді черга стала б. Прибирають усю серію.
+    if (task.seriesId && action === "cancel") throw conflict();
 
     const update = (data: Prisma.TaskUpdateInput) => tx.task.update({ where: { id: task.id }, data });
     const zone = actor.space.timezone;
@@ -247,6 +251,13 @@ export async function act(db: Db, now: Date, actor: Member, taskId: string, acti
       case "decline":
         return update({ status: "DECLINED" });
       case "done": {
+        // Серії не потребують підтвердження: справа закрита, наступна вже в черзі (4.2).
+        if (task.seriesId) {
+          // Прохання помінятись, на яке не встигли відповісти, зникає разом зі справою.
+          const done = await tx.task.update({ where: { id: task.id }, data: { status: "DONE", completedAt: now, swapToId: null } });
+          await advanceSeries(tx, now, zone, done);
+          return done;
+        }
         // Нагорода від іншої людини: хай та підтвердить. Своє закриваємо одразу.
         const owed = !!task.reward && task.createdById !== task.assigneeId;
         const done = await update({ status: owed ? "SUBMITTED" : "DONE", completedAt: now });
@@ -334,6 +345,8 @@ export interface TaskView {
   rewardGivenAt: string | null;
   author: Person;
   assignee: Person | null;
+  /** Справа з черги: рядок веде на екран черги. */
+  seriesId: string | null;
 }
 
 const withPeople = {
@@ -362,6 +375,7 @@ function view(task: TaskWithPeople, zone: string): TaskView {
     rewardGivenAt: task.rewardGivenAt?.toISOString() ?? null,
     author: person(task.createdBy),
     assignee: task.assignee ? person(task.assignee) : null,
+    seriesId: task.seriesId,
   };
 }
 
@@ -405,7 +419,8 @@ export async function homeTasks(db: Db, now: Date, actor: Member) {
         { status: "OPEN" },
         { assigneeId: me, status: { in: ["REQUESTED", "COUNTERED", "ACCEPTED", "SUBMITTED"] } },
         { assigneeId: me, status: "DONE", completedAt: { gte: dayStart } },
-        { createdById: me, assigneeId: { not: me }, status: { in: ["REQUESTED", "COUNTERED", "ACCEPTED", "SUBMITTED"] } },
+        // Справи з черги, які я завів для інших, не мої просьби: їх видно на екрані черги.
+        { createdById: me, assigneeId: { not: me }, seriesId: null, status: { in: ["REQUESTED", "COUNTERED", "ACCEPTED", "SUBMITTED"] } },
         // Відмову автор бачить добу: досить, щоб помітити, і список не захаращується.
         { createdById: me, assigneeId: { not: me }, status: "DECLINED", updatedAt: { gte: new Date(now.getTime() - DAY_MS) } },
       ],
@@ -424,10 +439,17 @@ export async function homeTasks(db: Db, now: Date, actor: Member) {
   );
 
   const [titles, rewards] = await Promise.all([frequent(db, actor.spaceId, now, "title"), frequent(db, actor.spaceId, now, "reward")]);
+  const finished = views.filter((t) => t.seriesId && t.status === "DONE" && t.assignee?.id === me).map((t) => t.seriesId!);
+  const next = await nextAfterDone(db, now, actor, finished);
 
   return {
     today,
     asks,
+    // Згода на чергу й прохання помінятись: картки зверху, як просьби.
+    invites: await queueInvites(db, actor),
+    swaps: await swapAsks(db, now, actor),
+    /** Після «Зроблено» в рядку справи з черги: «наступна Оля, у пʼятницю». */
+    queueNext: Object.fromEntries(next),
     mine: views.filter((t) => mineToDo(t) && (!t.dueDate || t.dueDate <= today)),
     later: views.filter((t) => mineToDo(t) && !!t.dueDate && t.dueDate > today),
     requests: views.filter(

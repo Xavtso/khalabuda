@@ -37,6 +37,12 @@ function TaskScreen({ taskId }: { taskId: string }) {
   const back = useCallback(() => router.push("/"), [router]);
   useEffect(() => showBackButton(back), [back]);
 
+  // Справа з черги живе на екрані черги: туди й ведемо, хоч би звідки прийшли.
+  const seriesId = query.data?.task.seriesId;
+  useEffect(() => {
+    if (seriesId) router.replace(`/chores/${seriesId}${spaceId ? `?space=${spaceId}` : ""}`);
+  }, [seriesId, spaceId, router]);
+
   const gone = query.error instanceof ApiError;
   return (
     // Кнопки внизу прибиті до краю екрана, гортається лише середина: так у макеті.
@@ -46,7 +52,7 @@ function TaskScreen({ taskId }: { taskId: string }) {
         <main className="flex flex-1 flex-col gap-3 px-5 pt-3">
           <h2 className="t-2 m-0">Цієї справи вже немає</h2>
         </main>
-      ) : query.data && space.data && spaceId ? (
+      ) : query.data && !seriesId && space.data && spaceId ? (
         <TaskBody
           key={`${query.data.task.id}:${query.data.task.status}`}
           spaceId={spaceId}

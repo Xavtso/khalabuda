@@ -1,23 +1,65 @@
 "use client";
 
-import { CalendarBlank, Ticket, Users } from "@phosphor-icons/react";
+import { ArrowsClockwise, CalendarBlank, Ticket, Users } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState, type ReactNode } from "react";
-import { dayName, shiftDate, weekdayTitle, weekendChoice } from "@/domain/time";
+import { dayName, firstOnOrAfter, monthDay, nextAfter, shiftDate, weekdayDay, weekdayOf, weekdayTitle, weekendChoice } from "@/domain/time";
 import * as telegram from "@/telegram";
 import { Avatar } from "@/ui/avatar";
 import { Button } from "@/ui/button";
-import { Chip, ChipRow } from "@/ui/controls";
+import { Card } from "@/ui/card";
+import { Chip, ChipRow, Segmented, ToggleRow } from "@/ui/controls";
 import { Field, RewardField } from "@/ui/field";
 import { Sheet } from "@/ui/sheet";
 import { api } from "../_client/api";
-import type { SpaceView, TaskView } from "../_client/data";
+import type { RepeatFreq, SeriesInput, SeriesView, SpaceView, TaskView } from "../_client/data";
 import { accusative } from "../_client/people";
 
 const TITLE_MAX = 120;
 const REWARD_MAX = 60;
 
 type Who = string | "any";
+type Mode = "once" | "repeat";
+
+const FREQS: { value: RepeatFreq; label: string }[] = [
+  { value: "DAILY", label: "Щодня" },
+  { value: "WEEKLY", label: "Щотижня" },
+  { value: "MONTHLY", label: "Щомісяця" },
+];
+const DAYS = ["Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Нд"];
+const DAYS_FULL = ["Понеділок", "Вівторок", "Середа", "Четвер", "Пʼятниця", "Субота", "Неділя"];
+// Менше двох — уже не черга, а повтор для однієї людини.
+const QUEUE_MIN = 2;
+const PREVIEW = 4;
+
+/** «Оля», «Оля і Соломія», «Оля, Соломія і Іра». */
+function listNames(names: string[]): string {
+  return names.length > 1 ? `${names.slice(0, -1).join(", ")} і ${names[names.length - 1]}` : (names[0] ?? "");
+}
+
+/** Пн … Нд: щотижневий повтор. Хоч один день лишається вибраним. */
+function WeekdayPicker({ value, onChange }: { value: number[]; onChange: (days: number[]) => void }) {
+  return (
+    <div role="group" aria-label="Дні тижня" className="flex justify-between">
+      {DAYS.map((label, i) => {
+        const day = i + 1;
+        const on = value.includes(day);
+        return (
+          <button
+            key={day}
+            type="button"
+            aria-label={DAYS_FULL[i]}
+            aria-pressed={on}
+            onClick={() => (on ? value.length > 1 && onChange(value.filter((d) => d !== day)) : onChange([...value, day].sort()))}
+            className={`size-[46px] cursor-pointer rounded-full border-0 p-0 text-center text-[15px] font-semibold ${on ? "bg-ink text-inv" : "bg-chip text-ink"}`}
+          >
+            {label}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
 
 /** Дата з календаря телефона, коли жоден чип не підійшов. */
 function DatePicker({ value, min, onPick }: { value: string; min: string; onPick: (date: string) => void }) {
@@ -71,21 +113,49 @@ export function DayChips({ today, value, onChange }: { today: string; value: str
   );
 }
 
-/** Хто зробить: «Я», інші мешканці, «Будь-хто». */
-function WhoPicker({ me, members, value, onChange }: { me: string; members: SpaceView["members"]; value: Who; onChange: (who: Who) => void }) {
+/**
+ * Хто зробить: «Я», інші мешканці, «Будь-хто». У черзі (queue) кожен вмикається окремо
+ * і дістає номер свого місця; «Будь-хто» тоді не має сенсу.
+ */
+function WhoPicker({
+  me,
+  members,
+  value,
+  onChange,
+  queue,
+  onQueue,
+}: {
+  me: string;
+  members: SpaceView["members"];
+  value: Who;
+  onChange: (who: Who) => void;
+  queue?: string[];
+  onQueue?: (queue: string[]) => void;
+}) {
   const people = [...members.filter((m) => m.id === me), ...members.filter((m) => m.id !== me)];
   const option = (key: Who, label: string, face: ReactNode) => {
-    const on = value === key;
+    const place = queue ? queue.indexOf(key) + 1 : 0;
+    const on = queue ? place > 0 : value === key;
+    const tap = () => {
+      if (!queue || !onQueue) return onChange(key);
+      if (!on) return onQueue([...queue, key]);
+      if (queue.length > QUEUE_MIN) onQueue(queue.filter((id) => id !== key));
+    };
     return (
       <button
         key={key}
         type="button"
         aria-pressed={on}
-        onClick={() => onChange(key)}
+        onClick={tap}
         className="flex min-w-[72px] flex-1 cursor-pointer flex-col items-center gap-1.5 border-0 bg-transparent px-0 py-1 text-ink"
       >
-        <span className="flex rounded-full p-[3px]" style={{ boxShadow: `0 0 0 3px ${on ? "var(--ink)" : "transparent"}` }}>
+        <span className="relative flex rounded-full p-[3px]" style={{ boxShadow: `0 0 0 3px ${on ? "var(--ink)" : "transparent"}` }}>
           {face}
+          {place > 0 && (
+            <span className="absolute -top-[5px] -right-[5px] size-[26px] rounded-full bg-ink text-center text-[14px] leading-[26px] font-bold text-inv shadow-[0_0_0_3px_var(--ground)]">
+              {place}
+            </span>
+          )}
         </span>
         <span className="text-[15px] leading-5" style={{ fontWeight: on ? 650 : 450 }}>
           {label}
@@ -96,7 +166,7 @@ function WhoPicker({ me, members, value, onChange }: { me: string; members: Spac
   return (
     <div className="no-scrollbar -mx-4 flex overflow-x-auto px-4">
       {people.map((m) => option(m.id, m.id === me ? "Я" : m.displayName, <Avatar plaid={m.plaid} name={m.displayName} size={56} />))}
-      {option(
+      {!queue && option(
         "any",
         "Будь-хто",
         <span className="flex size-14 items-center justify-center rounded-full bg-fill">
@@ -107,9 +177,21 @@ function WhoPicker({ me, members, value, onChange }: { me: string; members: Spac
   );
 }
 
+/** Хто і коли в найближчі рази: попередній перегляд черги, ніби всі погодились і встигають. */
+function preview(freq: RepeatFreq, weekdays: number[], today: string, queue: string[]) {
+  const rule = { freq, weekdays, monthDay: Number(today.slice(8, 10)) };
+  const rows: { date: string; person: string }[] = [];
+  let date = firstOnOrAfter(rule, today);
+  for (let i = 0; i < PREVIEW && queue.length; i++) {
+    rows.push({ date, person: queue[i % queue.length] });
+    date = nextAfter(rule, date);
+  }
+  return rows;
+}
+
 /**
  * «Нова справа» і «Змінити»: та сама форма (розділ 7 плану). Унизу при редагуванні «Видалити»:
- * це «Скасувати» з таблиці 4.2, справа лишається в історії.
+ * для справи це «Скасувати» з таблиці 4.2, для черги — нових справ більше не буде; історія лишається.
  */
 export function TaskForm({
   spaceId,
@@ -118,7 +200,9 @@ export function TaskForm({
   me,
   suggestions,
   task,
+  series,
   onClose,
+  onDeleted,
 }: {
   spaceId: string;
   today: string;
@@ -126,19 +210,49 @@ export function TaskForm({
   me: string;
   suggestions: { titles: string[]; rewards: string[] };
   task?: TaskView;
+  series?: SeriesView;
   onClose: () => void;
+  onDeleted?: () => void;
 }) {
   const client = useQueryClient();
-  const [id] = useState(() => task?.id ?? crypto.randomUUID());
-  const [title, setTitle] = useState(task?.title ?? "");
+  const editing = !!task || !!series;
+  const [id] = useState(() => task?.id ?? series?.id ?? crypto.randomUUID());
+  const [title, setTitle] = useState(task?.title ?? series?.title ?? "");
   const [due, setDue] = useState(task?.dueDate ?? today);
-  const [who, setWho] = useState<Who>(task ? (task.assignee?.id ?? "any") : me);
-  const [reward, setReward] = useState(task?.reward ?? "");
-  const [rewardOpen, setRewardOpen] = useState(!!task?.reward);
+  const [mode, setMode] = useState<Mode>(series ? "repeat" : "once");
+  const [freq, setFreq] = useState<RepeatFreq>(series?.freq ?? "WEEKLY");
+  const [weekdays, setWeekdays] = useState<number[]>(series?.weekdays.length ? series.weekdays : [weekdayOf(today)]);
+  const active = new Set(members.map((m) => m.id));
+  const seriesPeople = series?.members.map((m) => m.person.id).filter((pid) => active.has(pid)) ?? [];
+  const canRotate = members.length >= QUEUE_MIN;
+  const [rotate, setRotate] = useState(seriesPeople.length >= QUEUE_MIN);
+  const [queue, setQueue] = useState<string[]>(
+    seriesPeople.length >= QUEUE_MIN ? seriesPeople : [me, ...members.filter((m) => m.id !== me).map((m) => m.id)],
+  );
+  const [who, setWho] = useState<Who>(
+    task ? (task.assignee?.id ?? "any") : series ? (seriesPeople.length === 1 ? seriesPeople[0] : seriesPeople.length ? me : "any") : me,
+  );
+  const [reward, setReward] = useState(task?.reward ?? series?.reward ?? "");
+  const [rewardOpen, setRewardOpen] = useState(!!(task?.reward ?? series?.reward));
 
-  const forOthers = who !== me;
+  const repeat = mode === "repeat";
+  const inQueue = repeat && rotate && canRotate;
+  const forOthers = inQueue || who !== me;
   const person = members.find((m) => m.id === who);
-  const cta = task ? "Зберегти" : who === "any" ? "Показати всім" : who === me ? "Додати собі" : `Попросити ${accusative(person?.displayName ?? "")}`;
+  const cta = editing
+    ? "Зберегти"
+    : inQueue
+      ? "Запустити чергу"
+      : who === "any"
+        ? "Показати всім"
+        : who === me
+          ? "Додати собі"
+          : `Попросити ${accusative(person?.displayName ?? "")}`;
+  const nameOf = (pid: string) => members.find((m) => m.id === pid);
+  // Погоджуються лише ті, хто ще не погоджувався: автор черги і ті, хто вже в ній, не питаються вдруге.
+  const agreed = new Set(series?.members.filter((m) => m.accepted).map((m) => m.person.id) ?? []);
+  const asked = inQueue ? queue.filter((pid) => pid !== me && !agreed.has(pid)).map((pid) => nameOf(pid)?.displayName ?? "") : [];
+  const note = asked.length ? `${listNames(asked)} ${asked.length > 1 ? "погоджуються" : "погоджується"} один раз, далі черга йде сама.` : null;
 
   const done = async () => {
     await client.invalidateQueries({ queryKey: [spaceId] });
@@ -146,12 +260,20 @@ export function TaskForm({
   };
   const save = useMutation({
     mutationFn: () => {
-      const body = {
-        title: title.trim(),
-        dueDate: due,
-        assigneeId: who === "any" ? null : who,
-        reward: forOthers && rewardOpen && reward.trim() ? reward.trim() : null,
-      };
+      const prize = forOthers && rewardOpen && reward.trim() ? reward.trim() : null;
+      if (repeat) {
+        const body: SeriesInput = {
+          title: title.trim(),
+          freq,
+          weekdays: freq === "WEEKLY" ? weekdays : [],
+          reward: prize,
+          queue: inQueue ? queue : who === "any" ? [] : [who],
+        };
+        return series
+          ? api(`/spaces/${spaceId}/series/${series.id}`, { method: "PATCH", body: JSON.stringify(body) })
+          : api(`/spaces/${spaceId}/series`, { method: "POST", body: JSON.stringify({ id, ...body }) });
+      }
+      const body = { title: title.trim(), dueDate: due, assigneeId: who === "any" ? null : who, reward: prize };
       return task
         ? api(`/spaces/${spaceId}/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify(body) })
         : api(`/spaces/${spaceId}/tasks`, { method: "POST", body: JSON.stringify({ id, ...body }) });
@@ -159,20 +281,26 @@ export function TaskForm({
     onSuccess: done,
   });
   const remove = useMutation({
-    mutationFn: () => api(`/spaces/${spaceId}/tasks/${id}/actions`, { method: "POST", body: JSON.stringify({ action: "cancel" }) }),
-    onSuccess: done,
+    mutationFn: () =>
+      series
+        ? api(`/spaces/${spaceId}/series/${series.id}`, { method: "DELETE" })
+        : api(`/spaces/${spaceId}/tasks/${id}/actions`, { method: "POST", body: JSON.stringify({ action: "cancel" }) }),
+    onSuccess: async () => {
+      await client.invalidateQueries({ queryKey: [spaceId] });
+      (onDeleted ?? onClose)();
+    },
   });
 
   return (
     <Sheet
-      title={task ? "Змінити" : "Нова справа"}
+      title={editing ? "Змінити" : "Нова справа"}
       onCancel={onClose}
       footer={
         <div className="flex flex-col gap-2">
           <Button size="lg" className="w-full" disabled={!title.trim() || save.isPending} onClick={() => save.mutate()}>
             {cta}
           </Button>
-          {task && (
+          {editing && (
             <Button
               variant="danger"
               size="lg"
@@ -210,12 +338,68 @@ export function TaskForm({
 
       <section className="flex flex-none flex-col gap-3">
         <h2 className="t-head m-0 px-1">Коли</h2>
-        <DayChips today={today} value={due} onChange={setDue} />
+        {!editing && (
+          <Segmented
+            label="Коли"
+            options={[
+              { value: "once", label: "Один раз" },
+              { value: "repeat", label: "Повторювати" },
+            ]}
+            value={mode}
+            onChange={setMode}
+          />
+        )}
+        {repeat ? (
+          <>
+            <ChipRow>
+              {FREQS.map((f) => (
+                <Chip key={f.value} selected={freq === f.value} onClick={() => setFreq(f.value)}>
+                  {f.label}
+                </Chip>
+              ))}
+            </ChipRow>
+            {freq === "WEEKLY" && <WeekdayPicker value={weekdays} onChange={setWeekdays} />}
+          </>
+        ) : (
+          <DayChips today={today} value={due} onChange={setDue} />
+        )}
       </section>
 
       <section className="flex flex-none flex-col gap-3">
-        <h2 className="t-head m-0 px-1">Хто зробить</h2>
-        <WhoPicker me={me} members={members} value={who} onChange={setWho} />
+        <h2 className="t-head m-0 px-1">{inQueue ? "Хто в черзі" : "Хто зробить"}</h2>
+        <WhoPicker
+          me={me}
+          members={members}
+          value={who}
+          onChange={setWho}
+          queue={inQueue ? queue : undefined}
+          onQueue={setQueue}
+        />
+        {repeat && canRotate && (
+          <Card>
+            <ToggleRow
+              on={inQueue}
+              onChange={setRotate}
+              title="По черзі"
+              subtitle="щоразу хтось інший"
+              icon={<ArrowsClockwise size={24} aria-hidden="true" />}
+            />
+            {inQueue && (
+              <ol aria-label="Чия черга далі" className="m-0 flex list-none px-2 py-3.5 shadow-[0_-1px_0_var(--line)]">
+                {preview(freq, weekdays, today, queue).map((row) => {
+                  const m = nameOf(row.person);
+                  return (
+                    <li key={row.date} className="flex flex-1 flex-col items-center gap-1.5">
+                      {m && <Avatar plaid={m.plaid} name={m.displayName} size={34} />}
+                      <span className="text-[13px] leading-[18px] text-ink">{freq === "MONTHLY" ? monthDay(row.date) : weekdayDay(row.date)}</span>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </Card>
+        )}
+        {note && <p className="t-foot m-0 px-1.5">{note}</p>}
       </section>
 
       {forOthers && !rewardOpen && (

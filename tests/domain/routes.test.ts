@@ -43,6 +43,11 @@ describe("T2. Чужа халабуда", () => {
     ).id;
     const butter = await testDb.product.create({ data: { spaceId: foreign.id, name: "Масло", normalizedName: "масло", kind: "DAIRY" } });
     ids.itemId = (await testDb.shoppingItem.create({ data: { spaceId: foreign.id, productId: butter.id, addedById: ihorHere.id } })).id;
+    ids.seriesId = (
+      await testDb.taskSeries.create({
+        data: { spaceId: foreign.id, createdById: ihorHere.id, title: "Чужа черга", freq: "DAILY", startDate: new Date("2026-12-15") },
+      })
+    ).id;
 
     token = "t2-session-token";
     await testDb.session.create({

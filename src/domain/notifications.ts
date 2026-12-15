@@ -27,8 +27,16 @@ export class SendFailure extends Error {
   }
 }
 
-// Просьби, торг, згода, «підтверди»: їх людина може вимкнути одним перемикачем (notifyRequests).
-export type NoticeType = "task.request" | "task.counter" | "task.agreed" | "task.confirm" | "digest";
+// Просьби, торг, згода, «підтверди», черга й обмін днем: їх людина може вимкнути одним перемикачем (notifyRequests).
+export type NoticeType =
+  | "task.request"
+  | "task.counter"
+  | "task.agreed"
+  | "task.confirm"
+  | "task.queue"
+  | "task.swap"
+  | "task.swapAnswer"
+  | "digest";
 
 /**
  * Ставить повідомлення в чергу. У тихі години воно чекає до їхнього кінця.
