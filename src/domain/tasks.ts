@@ -22,6 +22,8 @@ export interface TaskInput {
   /** null — «Будь-хто»: справа йде в «Хто зробить?». */
   assigneeId: string | null;
   reward: string | null;
+  /** Просьба «приготуй» з екрана рецепта. */
+  recipeId?: string | null;
 }
 
 /** Умови торгу: нова нагорода або інший день. */
@@ -76,7 +78,14 @@ function cleanDate(value: string | null | undefined): string | null {
 function clean(input: TaskInput): TaskInput {
   const title = cleanText(input.title, TITLE_MAX);
   if (!title) throw invalid();
-  return { title, dueDate: cleanDate(input.dueDate), assigneeId: input.assigneeId, reward: cleanText(input.reward, REWARD_MAX) };
+  if (input.recipeId && !isUuid(input.recipeId)) throw invalid();
+  return {
+    title,
+    dueDate: cleanDate(input.dueDate),
+    assigneeId: input.assigneeId,
+    reward: cleanText(input.reward, REWARD_MAX),
+    recipeId: input.recipeId || null,
+  };
 }
 
 async function checkAssignee(tx: Tx, actor: Member, assigneeId: string | null) {
@@ -125,6 +134,10 @@ export async function createTask(db: Db, now: Date, actor: Member, input: TaskIn
   try {
     return await db.$transaction(async (tx) => {
       await checkAssignee(tx, actor, data.assigneeId);
+      if (data.recipeId) {
+        const recipe = await tx.recipe.findFirst({ where: { id: data.recipeId, spaceId: actor.spaceId, archivedAt: null }, select: { id: true } });
+        if (!recipe) throw invalid();
+      }
       const status = statusFor(actor, data.assigneeId);
       const task = await tx.task.create({
         data: {
@@ -137,6 +150,7 @@ export async function createTask(db: Db, now: Date, actor: Member, input: TaskIn
           // Собі ніхто не винен.
           reward: data.assigneeId === actor.id ? null : data.reward,
           dueDate: data.dueDate ? dateToDb(data.dueDate) : null,
+          recipeId: data.recipeId,
         },
       });
       if (status === "REQUESTED") await tell(tx, now, task, "task.request", task.assigneeId);

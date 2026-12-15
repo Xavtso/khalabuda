@@ -500,6 +500,7 @@ model RecipeIngredient {
   amount    Decimal? @db.Decimal(10, 2) // на servings порцій; null = «за смаком»
   unit      String?
   optional  Boolean  @default(false)
+  position  Int      @default(0) // порядок, як записали: сам ключ рядка порядку не тримає
   recipe    Recipe   @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Cascade)
   product   Product  @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
 

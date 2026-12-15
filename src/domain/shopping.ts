@@ -7,7 +7,7 @@ import { AMOUNT_MAX, BRAND_MAX, DETAILS_MAX, NAME_MAX, isUnit } from "./products
 import { CATALOG, findInCatalog, normalizeName } from "./products/catalog";
 import { DAY_MS, dateFromDb, dateToDb, localDate, zonedInstant } from "./time";
 
-type Tx = Prisma.TransactionClient;
+export type Tx = Prisma.TransactionClient;
 
 // «Часто берете»: що купили щонайменше двічі за 90 днів. Один раз — ще не звичка.
 const USUAL_DAYS = 90;
@@ -53,6 +53,8 @@ export interface ItemView {
 export interface ProductHint {
   name: string;
   picture: string | null;
+  kind: ProductKind;
+  place: Place;
 }
 
 // ---------- Довідник ----------
@@ -65,7 +67,7 @@ export function pictureUrl(picture: string | null, now: Date): string | null {
 }
 
 // Де зазвичай лежить продукт, коли довідник про нього не знає.
-function defaultPlace(kind: ProductKind): Place {
+export function defaultPlace(kind: ProductKind): Place {
   return kind === "BREAD" || kind === "STABLE" || kind === "OTHER" || kind === "NOT_FOOD" ? "SHELF" : "FRIDGE";
 }
 
@@ -73,7 +75,7 @@ function defaultPlace(kind: ProductKind): Place {
  * Продукт халабуди за назвою: свій, за синонімом, із довідника або новий `OTHER`.
  * «Яйце» й «яйця» — той самий продукт, тож у списку його не буде двічі.
  */
-async function productFor(tx: Tx, spaceId: string, name: string): Promise<Product> {
+export async function productFor(tx: Tx, spaceId: string, name: string): Promise<Product> {
   const key = normalizeName(name);
   const own = await tx.product.findUnique({ where: { spaceId_normalizedName: { spaceId, normalizedName: key } } });
   if (own) return own;
@@ -95,7 +97,32 @@ async function productFor(tx: Tx, spaceId: string, name: string): Promise<Produc
       kind: entry?.kind ?? "OTHER",
       place: entry?.place ?? null,
       picture: entry?.picture ?? null,
+      isStaple: entry?.staple ?? false,
     },
+  });
+}
+
+/**
+ * Кладе продукти в покупки одним запитом, крім тих, що вже чекають у списку (4.3).
+ * Це тримає унікальний індекс «один активний рядок на продукт»: наявний рядок, як і подвійне натискання,
+ * просто нічого не додає. Повертає нові рядки.
+ */
+export async function addProducts(
+  tx: Tx,
+  actor: Member,
+  rows: { productId: string; details?: string | null; recipeId?: string | null }[],
+): Promise<ShoppingItem[]> {
+  const unique = [...new Map(rows.map((r) => [r.productId, r])).values()];
+  if (unique.length === 0) return [];
+  return tx.shoppingItem.createManyAndReturn({
+    data: unique.map((r) => ({
+      spaceId: actor.spaceId,
+      productId: r.productId,
+      addedById: actor.id,
+      details: r.details ?? null,
+      recipeId: r.recipeId ?? null,
+    })),
+    skipDuplicates: true,
   });
 }
 
@@ -104,8 +131,13 @@ export async function productHints(db: Db, now: Date, actor: Member): Promise<Pr
   const own = await db.product.findMany({ where: { spaceId: actor.spaceId }, orderBy: { name: "asc" } });
   const seen = new Set(own.map((p) => p.normalizedName));
   return [
-    ...own.map((p) => ({ name: p.name, picture: pictureUrl(p.picture, now) })),
-    ...CATALOG.filter((e) => !seen.has(normalizeName(e.name))).map((e) => ({ name: e.name, picture: pictureUrl(e.picture ?? null, now) })),
+    ...own.map((p) => ({ name: p.name, picture: pictureUrl(p.picture, now), kind: p.kind, place: p.place ?? defaultPlace(p.kind) })),
+    ...CATALOG.filter((e) => !seen.has(normalizeName(e.name))).map((e) => ({
+      name: e.name,
+      picture: pictureUrl(e.picture ?? null, now),
+      kind: e.kind,
+      place: e.place,
+    })),
   ];
 }
 

@@ -327,9 +327,14 @@ export interface ShoppingItemView {
   boughtBy: Person | null;
 }
 
+export type ProductKind = "MEAT" | "FISH" | "COOKED" | "BREAD" | "DAIRY" | "PRODUCE" | "HARD_CHEESE" | "EGGS" | "STABLE" | "OTHER" | "NOT_FOOD";
+
 export interface ProductHint {
   name: string;
   picture: string | null;
+  /** Лише в підказках назви: для «часто берете» тип і полиця не потрібні. */
+  kind?: ProductKind;
+  place?: Place;
 }
 
 export interface ShoppingList {
@@ -367,5 +372,126 @@ export function useProductHints(spaceId: string | undefined) {
     enabled: !!spaceId,
     staleTime: 5 * 60_000,
     refetchInterval: false,
+  });
+}
+
+// ---------- Кухня ----------
+
+export type StockLevel = "HAVE" | "LOW" | "OUT";
+export type Place = "FRIDGE" | "SHELF" | "FREEZER";
+export type TrackedKind = "MEAT" | "FISH" | "COOKED" | "BREAD" | "DAIRY" | "PRODUCE" | "HARD_CHEESE" | "EGGS";
+
+export interface PantryProduct {
+  productId: string;
+  name: string;
+  picture: string | null;
+  level: StockLevel;
+}
+
+export interface PantryView {
+  soon: { productId: string; name: string; picture: string | null; label: string; urgent: boolean }[];
+  low: PantryProduct[];
+  lowListed: boolean;
+  shelves: { place: Place; items: PantryProduct[] }[];
+  eatDays: { name: string; days: number }[];
+  kindDays: Record<TrackedKind, number>;
+}
+
+export interface LevelsResult {
+  before: { productId: string; level: StockLevel }[];
+  added: string[];
+  names: string[];
+}
+
+export function usePantry(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "pantry"],
+    queryFn: () => api<PantryView>(`/spaces/${spaceId}/pantry`),
+    enabled: !!spaceId,
+  });
+}
+
+export function useShelfLife(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "shelf-life"],
+    queryFn: () => api<{ kinds: { kind: TrackedKind; days: number }[] }>(`/spaces/${spaceId}/shelf-life`),
+    enabled: !!spaceId,
+  });
+}
+
+export interface IngredientLine {
+  name: string;
+  amount: number | null;
+  unit: string | null;
+  optional: boolean;
+}
+
+export interface RecipeCard {
+  id: string;
+  title: string;
+  minutes: number | null;
+  origin: string | null;
+  cover: string | null;
+  haveAll: boolean;
+  missing: { name: string; picture: string | null }[];
+  products: string[];
+}
+
+export interface RecipeInput {
+  title: string;
+  minutes: number | null;
+  origin: string | null;
+  steps: string | null;
+  servings: number | null;
+  ingredients: IngredientLine[];
+  cover: string | null;
+  photos: string[];
+  sourceUrl: string | null;
+}
+
+export interface RecipeEdit extends Omit<RecipeInput, "steps"> {
+  steps: string;
+}
+
+export interface RecipeView {
+  id: string;
+  title: string;
+  minutes: number | null;
+  origin: string | null;
+  source: string | null;
+  cover: string | null;
+  photos: string[];
+  steps: string[];
+  servings: number;
+  ingredients: (IngredientLine & { productId: string; picture: string | null; level: StockLevel | null; missing: boolean; listed: boolean })[];
+  edit: RecipeEdit;
+}
+
+/** Чернетка з посилання: ще не збережена, людина перевіряє її у формі. */
+export interface RecipeDraft {
+  title: string;
+  minutes: number | null;
+  servings: number | null;
+  ingredients: IngredientLine[];
+  steps: string;
+  cover: string | null;
+  coverUrl: string | null;
+  sourceUrl: string;
+}
+
+export function useRecipes(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "recipes"],
+    queryFn: () => api<RecipeCard[]>(`/spaces/${spaceId}/recipes`),
+    enabled: !!spaceId,
+  });
+}
+
+export function useRecipe(spaceId: string | undefined, recipeId: string) {
+  return useQuery({
+    queryKey: [spaceId, "recipe", recipeId],
+    queryFn: () => api<RecipeView>(`/spaces/${spaceId}/recipes/${recipeId}`),
+    enabled: !!spaceId,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
   });
 }

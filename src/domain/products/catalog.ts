@@ -10,6 +10,8 @@ export interface CatalogEntry {
   picture?: string;
   /** Інші назви того самого: однина, розмовне. */
   also?: string[];
+  /** Є в кожній кухні: рецепт без нього все одно «Усе є» (4.5). */
+  staple?: boolean;
 }
 
 const F = "FRIDGE" as const;
@@ -117,7 +119,7 @@ export const CATALOG: CatalogEntry[] = [
   // Бакалія
   { name: "Борошно", kind: "STABLE", place: S, picture: "flour" },
   { name: "Цукор", kind: "STABLE", place: S, picture: "flour" },
-  { name: "Сіль", kind: "STABLE", place: S, picture: "salt" },
+  { name: "Сіль", kind: "STABLE", place: S, picture: "salt", staple: true },
   { name: "Рис", kind: "STABLE", place: S, picture: "rice" },
   { name: "Гречка", kind: "STABLE", place: S, picture: "rice" },
   { name: "Вівсянка", kind: "STABLE", place: S, picture: "rice", also: ["Вівсяні пластівці"] },
@@ -133,8 +135,8 @@ export const CATALOG: CatalogEntry[] = [
   { name: "Нут", kind: "STABLE", place: S, picture: "beans" },
   { name: "Горошок консервований", kind: "STABLE", place: S, picture: "beans", also: ["Горошок"] },
   { name: "Кукурудза консервована", kind: "STABLE", place: S },
-  { name: "Олія", kind: "STABLE", place: S, picture: "amphora", also: ["Олія соняшникова"] },
-  { name: "Оливкова олія", kind: "STABLE", place: S, picture: "amphora" },
+  { name: "Олія", kind: "STABLE", place: S, picture: "amphora", also: ["Олія соняшникова"], staple: true },
+  { name: "Оливкова олія", kind: "STABLE", place: S, picture: "amphora", staple: true },
   { name: "Оцет", kind: "STABLE", place: S, picture: "amphora" },
   { name: "Мед", kind: "STABLE", place: S, picture: "honey" },
   { name: "Варення", kind: "STABLE", place: S, picture: "jar" },
@@ -143,8 +145,8 @@ export const CATALOG: CatalogEntry[] = [
   { name: "Гірчиця", kind: "STABLE", place: F, picture: "jar" },
   { name: "Томатна паста", kind: "STABLE", place: S, picture: "jar" },
   { name: "Соєвий соус", kind: "STABLE", place: S, picture: "amphora" },
-  { name: "Спеції", kind: "STABLE", place: S, picture: "salt", also: ["Приправа"] },
-  { name: "Перець чорний", kind: "STABLE", place: S, picture: "salt" },
+  { name: "Спеції", kind: "STABLE", place: S, picture: "salt", also: ["Приправа"], staple: true },
+  { name: "Перець чорний", kind: "STABLE", place: S, picture: "salt", staple: true },
   { name: "Сода", kind: "STABLE", place: S, picture: "salt" },
   { name: "Дріжджі", kind: "STABLE", place: S },
   { name: "Розпушувач", kind: "STABLE", place: S },
@@ -162,7 +164,7 @@ export const CATALOG: CatalogEntry[] = [
   { name: "Огірки мариновані", kind: "STABLE", place: S, picture: "jar", also: ["Консервовані огірки"] },
 
   // Напої
-  { name: "Вода", kind: "STABLE", place: S },
+  { name: "Вода", kind: "STABLE", place: S, staple: true },
   { name: "Сік", kind: "STABLE", place: S },
   { name: "Мінеральна вода", kind: "STABLE", place: S, also: ["Мінералка"] },
   { name: "Пиво", kind: "STABLE", place: F },

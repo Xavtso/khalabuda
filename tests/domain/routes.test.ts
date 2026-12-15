@@ -61,6 +61,8 @@ describe("T2. Чужа халабуда", () => {
       })
     ).id;
 
+    ids.recipeId = (await testDb.recipe.create({ data: { spaceId: foreign.id, title: "Чужі сирники", servings: 2 } })).id;
+
     token = "t2-session-token";
     await testDb.session.create({
       data: { userId: taras.userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 86_400_000) },

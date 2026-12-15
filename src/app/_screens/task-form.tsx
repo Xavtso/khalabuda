@@ -201,6 +201,7 @@ export function TaskForm({
   suggestions,
   task,
   series,
+  recipe,
   onClose,
   onDeleted,
 }: {
@@ -211,13 +212,15 @@ export function TaskForm({
   suggestions: { titles: string[]; rewards: string[] };
   task?: TaskView;
   series?: SeriesView;
+  /** «Попросити» з рецепта: назва вже написана, а просьба памʼятає рецепт. */
+  recipe?: { id: string; title: string };
   onClose: () => void;
   onDeleted?: () => void;
 }) {
   const client = useQueryClient();
   const editing = !!task || !!series;
   const [id] = useState(() => task?.id ?? series?.id ?? crypto.randomUUID());
-  const [title, setTitle] = useState(task?.title ?? series?.title ?? "");
+  const [title, setTitle] = useState(task?.title ?? series?.title ?? (recipe ? `Приготувати «${recipe.title}»` : ""));
   const [due, setDue] = useState(task?.dueDate ?? today);
   const [mode, setMode] = useState<Mode>(series ? "repeat" : "once");
   const [freq, setFreq] = useState<RepeatFreq>(series?.freq ?? "WEEKLY");
@@ -230,7 +233,17 @@ export function TaskForm({
     seriesPeople.length >= QUEUE_MIN ? seriesPeople : [me, ...members.filter((m) => m.id !== me).map((m) => m.id)],
   );
   const [who, setWho] = useState<Who>(
-    task ? (task.assignee?.id ?? "any") : series ? (seriesPeople.length === 1 ? seriesPeople[0] : seriesPeople.length ? me : "any") : me,
+    task
+      ? (task.assignee?.id ?? "any")
+      : series
+        ? seriesPeople.length === 1
+          ? seriesPeople[0]
+          : seriesPeople.length
+            ? me
+            : "any"
+        : recipe
+          ? (members.find((m) => m.id !== me)?.id ?? me)
+          : me,
   );
   const [reward, setReward] = useState(task?.reward ?? series?.reward ?? "");
   const [rewardOpen, setRewardOpen] = useState(!!(task?.reward ?? series?.reward));
@@ -273,7 +286,7 @@ export function TaskForm({
           ? api(`/spaces/${spaceId}/series/${series.id}`, { method: "PATCH", body: JSON.stringify(body) })
           : api(`/spaces/${spaceId}/series`, { method: "POST", body: JSON.stringify({ id, ...body }) });
       }
-      const body = { title: title.trim(), dueDate: due, assigneeId: who === "any" ? null : who, reward: prize };
+      const body = { title: title.trim(), dueDate: due, assigneeId: who === "any" ? null : who, reward: prize, recipeId: task ? undefined : recipe?.id };
       return task
         ? api(`/spaces/${spaceId}/tasks/${task.id}`, { method: "PATCH", body: JSON.stringify(body) })
         : api(`/spaces/${spaceId}/tasks`, { method: "POST", body: JSON.stringify({ id, ...body }) });

@@ -81,17 +81,25 @@ export function paintChrome(colors: { header: string; background: string; bottom
   if (app.isVersionAtLeast("7.10")) app.setBottomBarColor(colors.bottomBar);
 }
 
+// Аркуш поверх вкладеного екрана: «Назад» закриває лише аркуш, а після нього кнопка знову веде з екрана.
+const backStack: (() => void)[] = [];
+const pressBack = () => backStack[backStack.length - 1]?.();
+
 /**
  * Рідна кнопка «Назад» на вкладених екранах. Без неї «назад» на Android закриває застосунок.
- * Повертає функцію, що ховає кнопку.
+ * Повертає функцію, що прибирає цей обробник; кнопка ховається, коли обробників не лишилось.
  */
 export function showBackButton(onBack: () => void): () => void {
   const app = webApp();
   if (!app) return () => {};
-  app.BackButton.onClick(onBack);
+  if (backStack.length === 0) app.BackButton.onClick(pressBack);
+  backStack.push(onBack);
   app.BackButton.show();
   return () => {
-    app.BackButton.offClick(onBack);
+    const at = backStack.lastIndexOf(onBack);
+    if (at >= 0) backStack.splice(at, 1);
+    if (backStack.length > 0) return;
+    app.BackButton.offClick(pressBack);
     app.BackButton.hide();
   };
 }

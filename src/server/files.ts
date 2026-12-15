@@ -39,16 +39,19 @@ export function readStoredFile(name: string): Promise<Buffer> {
 // Більше телефон не надішле навіть з камери на 200 Мп; більше нам і не треба.
 export const PHOTO_MAX_BYTES = 15 * 1024 * 1024;
 // Картинка в списку 36 px, у формі 96 px: 512 вистачить і на екрани з потрійною щільністю.
-const PHOTO_SIDE = 512;
+// Обкладинка рецепта на всю ширину екрана, а сторінку зошита мусить бути видно до літери.
+export const PHOTO_SIDES = { product: 512, cover: 1200, notebook: 2000 } as const;
+export type PhotoKind = keyof typeof PHOTO_SIDES;
 
 /**
  * Зберігає фото як <uuid>.webp: повертає за EXIF, зменшує, прибирає метадані (там буває геопозиція).
  * Не картинка — null.
  */
-export async function storePhoto(bytes: Buffer): Promise<string | null> {
+export async function storePhoto(bytes: Buffer, kind: PhotoKind = "product"): Promise<string | null> {
+  const side = PHOTO_SIDES[kind];
   const webp = await sharp(bytes, { limitInputPixels: 50_000_000 })
     .rotate()
-    .resize(PHOTO_SIDE, PHOTO_SIDE, { fit: "inside", withoutEnlargement: true })
+    .resize(side, side, { fit: "inside", withoutEnlargement: true })
     .webp({ quality: 80 })
     .toBuffer()
     .catch(() => null);
