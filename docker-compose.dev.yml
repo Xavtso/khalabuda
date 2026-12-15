@@ -1,0 +1,21 @@
+# Лише для розробки й тестів: Postgres на localhost:55433.
+# Застосунок і worker запускаються з `npm run dev` і `npm run worker`.
+services:
+  postgres:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: khalabuda
+      POSTGRES_PASSWORD: khalabuda
+      POSTGRES_DB: khalabuda
+    ports:
+      - "127.0.0.1:55433:5432"
+    volumes:
+      - pgdev:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U khalabuda"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  pgdev:

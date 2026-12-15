@@ -1,0 +1,15 @@
+.git
+.github
+node_modules
+.next
+src/generated
+.env
+.env.*
+docs
+tests
+deploy
+*.md
+.DS_Store
+.impeccable
+playwright-report
+test-results

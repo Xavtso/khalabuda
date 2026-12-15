@@ -2,7 +2,8 @@
    ground фон, surface картка, fill контрол, ink текст і головна кнопка, inv текст на ink,
    muted другорядний текст, faint пунктири та іконки (не для тексту), gold нагорода,
    have «усе є», miss «бракує», off вимкнений перемикач, lampa і lampb сила світла на «Дім». */
-:root {
+:root,
+[data-theme="light"] {
   --ground: #F2F2F6;
   --surface: #FFFFFF;
   --fill: #E7E6ED;
@@ -29,6 +30,9 @@
   --avoff: 0.35;
   --lampa: 0.85;
   --lampb: 0.36;
+  --scrim: #4A4756; /* фон під аркушем */
+  --shade: #1F1C2B; /* тіні однакові в обох темах */
+  --white: #FFFFFF; /* теж однаковий: літера на клітинці, кружечок тумблера, текст тосту */
   --plaid-red: #CC2F45; --plaid-red-band: #8E1B2D; --plaid-red-thread: #FFE3DC;
   --plaid-blue: #2E62C9; --plaid-blue-band: #1B3F8B; --plaid-blue-thread: #DCE8FF;
   --plaid-green: #1A835C; --plaid-green-band: #125E43; --plaid-green-thread: #FFF0B8;
@@ -63,6 +67,7 @@
   --avoff: 0.5;
   --lampa: 0.62;
   --lampb: 0.24;
+  --scrim: #050407;
   --plaid-red: #B82A3E; --plaid-red-band: #741625; --plaid-red-thread: #DBC3BD;
   --plaid-blue: #2958B5; --plaid-blue-band: #163472; --plaid-blue-thread: #BDC8DB;
   --plaid-green: #177653; --plaid-green-band: #0F4D37; --plaid-green-thread: #DBCE9E;
