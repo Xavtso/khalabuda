@@ -230,6 +230,86 @@ export function useSeriesAnswer(spaceId: string | undefined) {
   });
 }
 
+// ---------- Календар ----------
+
+export type EventRepeat = "NONE" | "WEEKLY" | "MONTHLY" | "YEARLY";
+export type EventRemind = "DAY" | "HOUR" | "NONE";
+export type EditScope = "one" | "following";
+
+interface OccurrenceBase {
+  id: string;
+  /** Первісний початок повтору: за ним змінюють саме цей раз. */
+  at: string;
+  date: string;
+  start: string | null;
+  end: string | null;
+  allDay: boolean;
+}
+
+/** Чужий сюрприз: лише час. */
+export interface BusyOccurrence extends OccurrenceBase {
+  busy: true;
+}
+
+export interface OpenOccurrence extends OccurrenceBase {
+  busy: false;
+  title: string;
+  place: string | null;
+  who: string;
+  people: Person[];
+  repeats: boolean;
+  surprise: boolean;
+  mine: boolean;
+}
+
+export type Occurrence = BusyOccurrence | OpenOccurrence;
+
+export interface CalendarDays {
+  today: string;
+  digestAt: string | null;
+  days: { date: string; events: Occurrence[] }[];
+}
+
+export interface EventEdit {
+  date: string;
+  start: string | null;
+  minutes: number | null;
+  repeat: EventRepeat;
+  remind: EventRemind;
+  surprise: boolean;
+  members: string[];
+  first: boolean;
+}
+
+export interface EventInput {
+  title: string;
+  date: string;
+  start: string | null;
+  minutes: number | null;
+  repeat: EventRepeat;
+  remind: EventRemind;
+  surprise: boolean;
+  members: string[];
+}
+
+/** Дні календаря від from (без нього — від сьогодні). */
+export function useCalendar(spaceId: string | undefined, from: string | null, days: number) {
+  return useQuery({
+    queryKey: [spaceId, "calendar", from, days],
+    queryFn: () => api<CalendarDays>(`/spaces/${spaceId}/calendar?${from ? `from=${from}&` : ""}days=${days}`),
+    enabled: !!spaceId,
+  });
+}
+
+export function useEvent(spaceId: string | undefined, eventId: string | null, at: string | null) {
+  return useQuery({
+    queryKey: [spaceId, "event", eventId, at],
+    queryFn: () => api<OpenOccurrence & { edit?: EventEdit }>(`/spaces/${spaceId}/events/${eventId}${at ? `?at=${encodeURIComponent(at)}` : ""}`),
+    enabled: !!spaceId && !!eventId,
+    retry: (count, error) => !(error instanceof ApiError) && count < 2,
+  });
+}
+
 // ---------- Покупки ----------
 
 export type ItemPriority = "NEED" | "WANT";

@@ -1,5 +1,6 @@
 import { createBot } from "@/bot";
 import { telegramSender } from "@/bot/sender";
+import { enqueueEventReminders } from "@/domain/calendar";
 import { deliverDue, enqueueDigests } from "@/domain/notifications";
 import { db } from "@/server/db";
 import { reportError } from "@/server/report";
@@ -22,7 +23,7 @@ process.on("uncaughtException", crash);
 const bot = createBot(token, appUrl, db);
 const sender = telegramSender(bot.api, appUrl);
 
-// Розклад (розділ 2 плану): раз на хвилину зведення й черга сповіщень.
+// Розклад (розділ 2 плану): раз на хвилину зведення, нагадування про події й черга сповіщень.
 const TICK_MS = 60_000;
 let busy = false;
 async function tick() {
@@ -32,6 +33,7 @@ async function tick() {
   try {
     const now = new Date();
     await enqueueDigests(db, now);
+    await enqueueEventReminders(db, now);
     const report = await deliverDue(db, now, sender);
     for (const failed of report.gaveUp) await reportError("сповіщення", new Error(`${failed.id}: ${failed.error}`));
   } catch (error) {

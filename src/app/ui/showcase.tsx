@@ -92,7 +92,7 @@ export function Showcase({ theme }: { theme: "light" | "dark" }) {
               subtitle="твоя черга"
               trailing={<Repeat size={22} className="text-faint" />}
             />
-            <Row leading={<PlaidStripe plaid="RED" />} title="Манікюр в Олі" trailing={<span className="t-sub">14:00</span>} />
+            <Row leading={<PlaidStripe plaids={["RED"]} />} title="Манікюр в Олі" trailing={<span className="t-sub">14:00</span>} />
           </RowCard>
         </Block>
 

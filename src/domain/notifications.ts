@@ -1,5 +1,6 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/server/db";
+import { planLines } from "./calendar";
 import { MINUTE_MS, dateToDb, dayOfMonth, localDate, localTime, quietUntil, shiftDate, weekdayTitle } from "./time";
 
 type Tx = Prisma.TransactionClient;
@@ -36,6 +37,7 @@ export type NoticeType =
   | "task.queue"
   | "task.swap"
   | "task.swapAnswer"
+  | "event.remind"
   | "digest";
 
 /**
@@ -170,10 +172,12 @@ export async function enqueueDigests(db: Db, now: Date): Promise<void> {
   }
 }
 
-/** Зведення на завтра: твої справи і що чекає твого підтвердження. Порожнє: null. */
+/** Зведення на завтра: плани всіх, твої справи і що чекає твого підтвердження. Порожнє: null. */
 export async function digestText(db: Db, membershipId: string, today: string): Promise<string | null> {
   const tomorrow = shiftDate(today, 1);
-  const [mine, waiting] = await Promise.all([
+  const viewer = await db.membership.findUniqueOrThrow({ where: { id: membershipId }, include: { space: true } });
+  const [plans, mine, waiting] = await Promise.all([
+    planLines(db, viewer, tomorrow),
     db.task.findMany({
       where: { assigneeId: membershipId, status: "ACCEPTED", dueDate: dateToDb(tomorrow) },
       orderBy: { createdAt: "asc" },
@@ -184,9 +188,10 @@ export async function digestText(db: Db, membershipId: string, today: string): P
       orderBy: { updatedAt: "asc" },
     }),
   ]);
-  if (mine.length === 0 && waiting.length === 0) return null;
+  if (plans.length === 0 && mine.length === 0 && waiting.length === 0) return null;
 
   const blocks = [`Завтра, ${weekdayTitle(tomorrow).toLowerCase()}, ${dayOfMonth(tomorrow)}`];
+  if (plans.length) blocks.push(["Плани", ...plans].join("\n"));
   if (mine.length) {
     blocks.push(["Твої справи", ...mine.map((t) => `• ${t.title}${t.reward && t.createdById !== membershipId ? ` · ${t.reward}` : ""}`)].join("\n"));
   }

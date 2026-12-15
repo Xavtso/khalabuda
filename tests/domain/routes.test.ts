@@ -49,6 +49,18 @@ describe("T2. Чужа халабуда", () => {
       })
     ).id;
 
+    ids.eventId = (
+      await testDb.event.create({
+        data: {
+          spaceId: foreign.id,
+          createdById: ihorHere.id,
+          title: "Чужа подія",
+          startsAt: new Date("2026-12-16T12:00:00Z"),
+          endsAt: new Date("2026-12-16T13:00:00Z"),
+        },
+      })
+    ).id;
+
     token = "t2-session-token";
     await testDb.session.create({
       data: { userId: taras.userId, tokenHash: hashToken(token), expiresAt: new Date(Date.now() + 86_400_000) },

@@ -43,3 +43,16 @@ export const SeriesSchema = z.object({
 export const AgreeSchema = z.object({ agree: z.boolean() });
 
 export const QueueActionSchema = z.object({ action: z.enum(["askSwap", "agreeSwap", "declineSwap", "cancelSwap", "undo"]) });
+
+export const EventSchema = z.object({
+  title: Text,
+  date: z.string().max(10),
+  start: z.string().max(5).nullable(),
+  minutes: z.number().int().nullable(),
+  repeat: z.enum(["NONE", "WEEKLY", "MONTHLY", "YEARLY"]),
+  remind: z.enum(["DAY", "HOUR", "NONE"]),
+  surprise: z.boolean(),
+  members: z.array(z.string().max(64)).max(12),
+});
+
+export const EditScopeSchema = z.enum(["one", "following"]);

@@ -87,11 +87,15 @@ export const PLAID_NAMES: Record<Plaid, string> = {
   PLUM: "сливова",
 };
 
-/** Вузька смужка в клітинку: позначка події людини в рядку. */
-export function PlaidStripe({ plaid }: { plaid: Plaid }) {
+/** Вузька смужка в клітинку: позначка події в рядку. Кілька людей — смужка ділиться на шматки згори вниз. */
+export function PlaidStripe({ plaids }: { plaids: (Plaid | null)[] }) {
   return (
-    <span aria-hidden="true" className="flex w-[26px] justify-center">
-      <span className={`${plaidClass(plaid)} h-[30px] w-1.5 rounded-[3px]`} style={{ "--s": 0.4 } as CSSProperties} />
+    <span aria-hidden="true" className="flex w-[26px] flex-none justify-center">
+      <span className="flex h-[30px] w-1.5 flex-col overflow-hidden rounded-[3px] bg-fill">
+        {plaids.map((plaid, i) => (
+          <span key={i} className={`flex-1 ${plaid ? plaidClass(plaid) : "bg-fill"}`} style={{ "--s": 0.4 } as CSSProperties} />
+        ))}
+      </span>
     </span>
   );
 }

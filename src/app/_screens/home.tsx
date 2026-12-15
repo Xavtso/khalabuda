@@ -3,8 +3,8 @@
 import { Check, GearSix, PlusCircle, Repeat } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
-import { dayName, dayWhen, formatDayTitle } from "@/domain/time";
-import { Avatar, AvatarStack } from "@/ui/avatar";
+import { dayName, dayWhen, formatDayTitle, localTime } from "@/domain/time";
+import { Avatar, AvatarStack, PlaidStripe } from "@/ui/avatar";
 import { Button, ButtonLink } from "@/ui/button";
 import { Canopy } from "@/ui/canopy";
 import { Card, SectionTitle } from "@/ui/card";
@@ -12,12 +12,15 @@ import { Skeleton } from "@/ui/skeleton";
 import { TabBar } from "@/ui/tabs";
 import { RewardTicket } from "@/ui/ticket";
 import {
+  useCalendar,
   useHomeTasks,
   useQueueAction,
   useSeriesAnswer,
   useSpace,
   useTaskAction,
   type HomeTasks,
+  type Occurrence,
+  type OpenOccurrence,
   type QueueInvite,
   type SwapAsk,
   type TaskView,
@@ -30,9 +33,11 @@ import { TaskForm } from "./task-form";
 export function HomeScreen({ spaceId }: { spaceId: string | undefined }) {
   const space = useSpace(spaceId);
   const tasks = useHomeTasks(spaceId);
+  const calendar = useCalendar(spaceId, null, 1);
   const [adding, setAdding] = useState(false);
   const data = space.data;
   const home = tasks.data;
+  const events = data && calendar.data ? laterToday(calendar.data.days[0]?.events ?? [], localTime(new Date(), data.space.timezone)) : [];
   const people = data?.members.map((m) => ({ plaid: m.plaid, name: m.displayName })) ?? [];
 
   return (
@@ -84,6 +89,7 @@ export function HomeScreen({ spaceId }: { spaceId: string | undefined }) {
             <TodaySection
               spaceId={spaceId}
               home={home}
+              events={events}
               me={data?.me.id ?? ""}
               onAdd={() => setAdding(true)}
               first={home.asks.length + home.invites.length + home.swaps.length === 0}
@@ -347,10 +353,43 @@ function AddRow({ onAdd }: { onAdd: () => void }) {
   );
 }
 
-/** «Сьогодні». Порожньо: «Сьогодні вільно» і «Додати справу» (розділ 7 плану). */
-function TodaySection({ spaceId, home, me, onAdd, first }: { spaceId: string; home: HomeTasks; me: string; onAdd: () => void; first: boolean }) {
+/**
+ * Сьогоднішні події, що ще не скінчились. Чужий сюрприз на «Домі» не показуємо: без назви він тут лише шум,
+ * у календарі його видно як «зайнято».
+ */
+function laterToday(events: Occurrence[], now: string): OpenOccurrence[] {
+  return events.filter((e): e is OpenOccurrence => !e.busy && (e.allDay || !e.end || !e.start || e.end > now || e.end <= e.start));
+}
+
+/** Подія в «Сьогодні»: смужка людей, назва, час. Веде в календар. */
+function EventRow({ event }: { event: OpenOccurrence }) {
+  return (
+    <Link href="/calendar" className="box-border flex min-h-14 items-center gap-3.5 px-4 text-ink no-underline shadow-[0_1px_0_var(--line)]">
+      <PlaidStripe plaids={event.people.map((p) => p.plaid)} />
+      <span className="min-w-0 flex-1">{event.title}</span>
+      <span className="t-sub m-0">{event.start ?? "увесь день"}</span>
+    </Link>
+  );
+}
+
+/** «Сьогодні»: твої справи і події халабуди. Порожньо: «Сьогодні вільно» і «Додати справу» (розділ 7 плану). */
+function TodaySection({
+  spaceId,
+  home,
+  events,
+  me,
+  onAdd,
+  first,
+}: {
+  spaceId: string;
+  home: HomeTasks;
+  events: OpenOccurrence[];
+  me: string;
+  onAdd: () => void;
+  first: boolean;
+}) {
   const tasks = home.mine;
-  if (tasks.length === 0) {
+  if (tasks.length === 0 && events.length === 0) {
     return (
       <Card className={first ? "-mt-2" : ""}>
         <p className="t-head m-0 flex min-h-14 items-center px-4 shadow-[0_1px_0_var(--line)]">Сьогодні вільно</p>
@@ -362,11 +401,16 @@ function TodaySection({ spaceId, home, me, onAdd, first }: { spaceId: string; ho
     <section className="flex flex-col gap-2.5">
       <SectionTitle>Сьогодні</SectionTitle>
       <Card>
-        <ul className="m-0 list-none p-0">
-          {tasks.map((t) => (
-            <TaskRow key={t.id} spaceId={spaceId} task={t} home={home} me={me} />
-          ))}
-        </ul>
+        {tasks.length > 0 && (
+          <ul className="m-0 list-none p-0">
+            {tasks.map((t) => (
+              <TaskRow key={t.id} spaceId={spaceId} task={t} home={home} me={me} />
+            ))}
+          </ul>
+        )}
+        {events.map((e) => (
+          <EventRow key={`${e.id}:${e.at}`} event={e} />
+        ))}
         <AddRow onAdd={onAdd} />
       </Card>
     </section>

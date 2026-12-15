@@ -184,7 +184,7 @@ function daysInMonth(year: number, month: number): number {
 }
 
 /** День місяця за правилом у цьому році й місяці: «31-го» в лютому стає 28-м чи 29-м. */
-function monthlyDate(year: number, month: number, day: number): string {
+export function monthlyDate(year: number, month: number, day: number): string {
   const d = Math.min(day, daysInMonth(year, month));
   return `${year}-${String(month).padStart(2, "0")}-${String(d).padStart(2, "0")}`;
 }
@@ -253,4 +253,94 @@ export function weekdayDay(date: string): string {
 /** «15 груд»: щомісячна черга у формі. */
 export function monthDay(date: string): string {
   return `${Number(date.slice(8, 10))} ${MONTHS_SHORT[Number(date.slice(5, 7)) - 1]}`;
+}
+
+// ---------- Події календаря ----------
+
+/** Найближчий weekday (1 — понеділок), не раніший за date. */
+export function nextWeekday(date: string, weekday: number): string {
+  return shiftDate(date, (weekday - weekdayOf(date) + 7) % 7);
+}
+
+export interface EventRule {
+  freq: "WEEKLY" | "MONTHLY" | "YEARLY";
+  /** Лише для WEEKLY. Порожньо — день тижня першого разу. */
+  weekdays: number[];
+}
+
+function monthsBetween(from: string, to: string): [number, number][] {
+  const months: [number, number][] = [];
+  let [year, month] = [Number(from.slice(0, 4)), Number(from.slice(5, 7))];
+  const [lastYear, lastMonth] = [Number(to.slice(0, 4)), Number(to.slice(5, 7))];
+  while (year < lastYear || (year === lastYear && month <= lastMonth)) {
+    months.push([year, month]);
+    month += 1;
+    if (month > 12) [year, month] = [year + 1, 1];
+  }
+  return months;
+}
+
+/**
+ * Дні, коли подія з першим днем first буває в межах [from, to].
+ * Щомісяця 31-го в короткому місяці — останній день, щороку 29 лютого — 28-го: так рідні не пропустять дату.
+ */
+export function eventDays(rule: EventRule | null, first: string, from: string, to: string): string[] {
+  const start = from > first ? from : first;
+  if (start > to) return [];
+  if (!rule) return first >= from && first <= to ? [first] : [];
+  const days: string[] = [];
+  if (rule.freq === "WEEKLY") {
+    const weekdays = rule.weekdays.length ? rule.weekdays : [weekdayOf(first)];
+    for (let d = start; d <= to; d = shiftDate(d, 1)) if (weekdays.includes(weekdayOf(d))) days.push(d);
+    return days;
+  }
+  const day = Number(first.slice(8, 10));
+  const month = Number(first.slice(5, 7));
+  for (const [y, m] of monthsBetween(start, to)) {
+    if (rule.freq === "YEARLY" && m !== month) continue;
+    const d = monthlyDate(y, m, day);
+    if (d >= start && d <= to) days.push(d);
+  }
+  return days;
+}
+
+/** Мить через minutes хвилин. */
+export function addMinutes(at: Date, minutes: number): Date {
+  return new Date(at.getTime() + minutes * MINUTE_MS);
+}
+
+/** «14:00» → 840. */
+export function minutesOfDay(time: string): number {
+  return Number(time.slice(0, 2)) * 60 + Number(time.slice(3, 5));
+}
+
+/** 840 → «14:00». Після північ лічба йде по колу. */
+export function timeOfDay(minutes: number): string {
+  const m = ((minutes % 1440) + 1440) % 1440;
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+/** «Пʼятниця, 18 грудня»: заголовок дня в календарі. */
+export function dayHeading(date: string, today: string): string {
+  if (date === today) return "Сьогодні";
+  if (date === shiftDate(today, 1)) return "Завтра";
+  return `${weekdayTitle(date)}, ${dayOfMonth(date)}`;
+}
+
+/** Понеділок тижня, у якому date. */
+export function weekStart(date: string): string {
+  return shiftDate(date, 1 - weekdayOf(date));
+}
+
+const MONTH_TITLES = ["Січень", "Лютий", "Березень", "Квітень", "Травень", "Червень", "Липень", "Серпень", "Вересень", "Жовтень", "Листопад", "Грудень"];
+
+/** «Грудень 2026»: заголовок місяця в календарику форми. */
+export function monthTitle(date: string): string {
+  return `${MONTH_TITLES[Number(date.slice(5, 7)) - 1]} ${date.slice(0, 4)}`;
+}
+
+/** Перше число сусіднього місяця: step = 1 — наступний, -1 — попередній. */
+export function shiftMonth(date: string, step: number): string {
+  const index = Number(date.slice(0, 4)) * 12 + Number(date.slice(5, 7)) - 1 + step;
+  return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
 }
