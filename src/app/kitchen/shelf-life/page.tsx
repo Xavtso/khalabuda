@@ -24,7 +24,11 @@ export default function ShelfLifePage() {
   const spaceId = useCurrentSpaceId();
   const shelf = useShelfLife(spaceId);
   const client = useQueryClient();
-  const back = useCallback(() => router.push("/kitchen?tab=pantry"), [router]);
+  // Сюди ведуть і «Терміни» в запасах, і «Звʼязки» в налаштуваннях: «Назад» повертає туди, звідки прийшли.
+  const back = useCallback(
+    () => router.push(new URLSearchParams(window.location.search).get("from") === "settings" ? "/settings" : "/kitchen?tab=pantry"),
+    [router],
+  );
 
   const set = useMutation({
     mutationFn: ({ kind, days }: { kind: TrackedKind; days: number }) =>

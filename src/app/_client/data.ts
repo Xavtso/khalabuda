@@ -10,6 +10,8 @@ export type Role = "OWNER" | "ADULT" | "CHILD";
 export interface Me {
   user: { id: string; displayName: string; theme: ThemePreference };
   spaces: { id: string; name: string; timezone: string; role: Role; plaid: Plaid }[];
+  /** Імʼя бота без @; порожнє, якщо бота не налаштовано. */
+  bot: string;
 }
 
 export interface SpaceView {

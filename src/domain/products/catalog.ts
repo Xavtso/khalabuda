@@ -8,7 +8,7 @@ export interface CatalogEntry {
   kind: ProductKind;
   place: Place;
   picture?: string;
-  /** Інші назви того самого: однина, розмовне. */
+  /** Інші назви того самого: однина, розмовне, неправильний родовий («яєць»), який не вгадати закінченням. */
   also?: string[];
   /** Є в кожній кухні: рецепт без нього все одно «Усе є» (4.5). */
   staple?: boolean;
@@ -34,7 +34,7 @@ export const CATALOG: CatalogEntry[] = [
   { name: "Сир", kind: "HARD_CHEESE", place: F, picture: "cheese", also: ["Сир твердий", "Твердий сир"] },
   { name: "Пармезан", kind: "HARD_CHEESE", place: F, picture: "cheese" },
   { name: "Сир плавлений", kind: "DAIRY", place: F, picture: "cheese" },
-  { name: "Яйця", kind: "EGGS", place: F, picture: "egg", also: ["Яйце"] },
+  { name: "Яйця", kind: "EGGS", place: F, picture: "egg", also: ["Яйце", "Яєць"] },
 
   // Мʼясо й риба
   { name: "Курка", kind: "MEAT", place: F, picture: "chicken", also: ["Курятина"] },
@@ -118,8 +118,8 @@ export const CATALOG: CatalogEntry[] = [
 
   // Бакалія
   { name: "Борошно", kind: "STABLE", place: S, picture: "flour" },
-  { name: "Цукор", kind: "STABLE", place: S, picture: "flour" },
-  { name: "Сіль", kind: "STABLE", place: S, picture: "salt", staple: true },
+  { name: "Цукор", kind: "STABLE", place: S, picture: "flour", also: ["Цукру"] },
+  { name: "Сіль", kind: "STABLE", place: S, picture: "salt", staple: true, also: ["Солі"] },
   { name: "Рис", kind: "STABLE", place: S, picture: "rice" },
   { name: "Гречка", kind: "STABLE", place: S, picture: "rice" },
   { name: "Вівсянка", kind: "STABLE", place: S, picture: "rice", also: ["Вівсяні пластівці"] },

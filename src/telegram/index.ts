@@ -133,6 +133,14 @@ export function openLink(url: string): void {
   else window.open(url, "_blank", "noopener,noreferrer");
 }
 
+/** Чат із ботом у самому Telegram. Поза Telegram — та сама адреса в новій вкладці. */
+export function openBotChat(bot: string): void {
+  const url = `https://t.me/${bot}`;
+  const app = webApp();
+  if (app) app.openTelegramLink(url);
+  else window.open(url, "_blank", "noopener,noreferrer");
+}
+
 /** Рідне вікно «Так / Ні». */
 export function confirm(message: string): Promise<boolean> {
   const app = webApp();

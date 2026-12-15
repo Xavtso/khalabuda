@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRight } from "@phosphor-icons/react";
+import { CaretRight, ChatCircleText, HourglassMedium } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -86,6 +86,27 @@ export default function Settings() {
       </section>
 
       <section className="flex flex-col gap-2.5">
+        <SectionTitle>Звʼязки</SectionTitle>
+        {/* «Календарі» зʼявляться разом з етапом 12. */}
+        <Card>
+          {me.data?.bot && (
+            <button
+              type="button"
+              onClick={() => telegram.openBotChat(me.data.bot)}
+              className="box-border flex min-h-[66px] w-full cursor-pointer items-center gap-3 border-0 bg-transparent px-4 text-left text-[17px] leading-[22px] text-ink shadow-[0_1px_0_var(--line)]"
+            >
+              <ChatCircleText size={24} className="flex-none text-muted" aria-hidden="true" />
+              <ConnectionText title="Чат із ботом" subtitle="пересилай покупки, справи, події" />
+            </button>
+          )}
+          <Link href="/kitchen/shelf-life?from=settings" className="flex min-h-[66px] items-center gap-3 px-4 text-[17px] leading-[22px] text-ink no-underline">
+            <HourglassMedium size={24} className="flex-none text-muted" aria-hidden="true" />
+            <ConnectionText title="Терміни продуктів" subtitle="за скільки днів нагадувати" />
+          </Link>
+        </Card>
+      </section>
+
+      <section className="flex flex-col gap-2.5">
         <SectionTitle>Халабуда</SectionTitle>
         <Card>
           <Link href="/family" className="flex min-h-[58px] items-center gap-3 px-4 text-ink no-underline shadow-[0_1px_0_var(--line)]">
@@ -106,6 +127,19 @@ export default function Settings() {
         </Card>
       </section>
     </Screen>
+  );
+}
+
+/** Назва й дрібний підпис у рядку «Звʼязків», стрілка справа. */
+function ConnectionText({ title, subtitle }: { title: string; subtitle: string }) {
+  return (
+    <>
+      <span className="flex-1">
+        <span className="block">{title}</span>
+        <span className="block text-[13px] leading-[18px] text-muted">{subtitle}</span>
+      </span>
+      <CaretRight size={18} weight="bold" className="flex-none text-faint" aria-hidden="true" />
+    </>
   );
 }
 
