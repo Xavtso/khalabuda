@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { NAME_MAX } from "@/domain/products/amount";
 
 // Спільні частини тіл запитів. Самі правила перевіряє домен.
 export const PlaidSchema = z.enum(["RED", "BLUE", "GREEN", "AMBER", "TEAL", "PLUM"]);
@@ -126,3 +127,9 @@ export const WishSchema = z.object({
 });
 export const NewWishSchema = WishSchema.extend({ id: z.string().max(64) });
 export const WishPreviewSchema = z.object({ url: Text });
+
+// Чек: на сотню рядків вистачить і найбільшої закупівлі.
+export const ApplyReceiptSchema = z.object({
+  off: z.array(Id).max(300),
+  answers: z.array(z.object({ lineId: Id, name: z.string().trim().min(1).max(NAME_MAX).nullable() })).max(300),
+});

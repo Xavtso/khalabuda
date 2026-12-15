@@ -8,7 +8,20 @@ import { showBackButton } from "@/telegram";
  * Аркуш знизу: назва зліва, хрестик справа, затемнення закриває. Звичайно в ньому кілька способів
  * («Новий рецепт», «Поповнити запаси») в одній картці; plain — свій вміст («Четвер, вечеря»), що гортається.
  */
-export function ActionSheet({ title, onClose, plain = false, children }: { title: string; onClose: () => void; plain?: boolean; children: ReactNode }) {
+export function ActionSheet({
+  title,
+  onClose,
+  plain = false,
+  bottom = plain ? 30 : 34,
+  children,
+}: {
+  title: string;
+  onClose: () => void;
+  plain?: boolean;
+  /** Відступ під вмістом без безпечної зони: у макетах 30 для гортаного вмісту і 34 для карток. */
+  bottom?: number;
+  children: ReactNode;
+}) {
   useEffect(() => showBackButton(onClose), [onClose]);
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-20">
@@ -23,7 +36,7 @@ export function ActionSheet({ title, onClose, plain = false, children }: { title
       <section
         aria-label={title}
         className="sheet no-scrollbar absolute inset-x-0 bottom-0 flex flex-col gap-3.5 overflow-y-auto rounded-t-[34px] bg-ground px-4 pt-[7px]"
-        style={{ paddingBottom: `calc(${plain ? 30 : 34}px + var(--inset-bottom))`, maxHeight: "calc(100% - 64px - var(--inset-top))" }}
+        style={{ paddingBottom: `calc(${bottom}px + var(--inset-bottom))`, maxHeight: "calc(100% - 64px - var(--inset-top))" }}
       >
         <div aria-hidden="true" className="h-[5px] w-9 flex-none self-center rounded-[3px] bg-faint opacity-50" />
         <div className="flex flex-none items-center justify-between px-1">

@@ -39,6 +39,17 @@ export function listMemberships(db: Db, userId: string) {
   });
 }
 
+/**
+ * Бот знає лише Telegram id. Діємо в тій халабуді, куди людина заходила останньою: туди ж відкривається
+ * застосунок, тож кнопка з бота веде в ту саму халабуду. Ніде не живе — null.
+ */
+export async function botMember(db: Db, telegramId: string): Promise<Member | null> {
+  const identity = await db.authIdentity.findUnique({ where: { provider_providerUserId: { provider: "TELEGRAM", providerUserId: telegramId } } });
+  if (!identity) return null;
+  const [latest] = await listMemberships(db, identity.userId);
+  return latest ?? null;
+}
+
 /** Хто живе в халабуді, у порядку приходу: так само стоять клаптики на канопі. */
 export function listMembers(db: Db | Tx, spaceId: string) {
   return db.membership.findMany({

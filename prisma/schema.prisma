@@ -615,6 +615,7 @@ model Receipt {
   lines        ReceiptLine[]
   source       ReceiptSource
   sellerId     String? // ПН продавця
+  complete     Boolean       @default(true) // сума рядків зійшлась із підсумком; ні — якийсь рядок могли не прочитати
 
   @@unique([id, spaceId])
   @@unique([spaceId, fiscalKey])

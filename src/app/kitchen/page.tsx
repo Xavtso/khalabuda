@@ -1,13 +1,14 @@
 "use client";
 
-import { Camera, LinkSimple, PencilSimple, Plus } from "@phosphor-icons/react";
+import { Camera, Export, LinkSimple, PencilSimple, Plus, Receipt, Tent } from "@phosphor-icons/react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Suspense, useCallback, useRef, useState } from "react";
+import { Suspense, useCallback, useRef, useState, type ReactNode } from "react";
 import { ActionRow, ActionSheet } from "@/ui/action-sheet";
-import { IconButton } from "@/ui/button";
+import { plaidClass } from "@/ui/avatar";
+import { Button, IconButton } from "@/ui/button";
 import { Toast } from "@/ui/toast";
 import { api } from "../_client/api";
-import { useCurrentSpaceId, usePantry } from "../_client/data";
+import { useCurrentSpaceId, usePantry, type AddReceiptResult } from "../_client/data";
 import { MenuPane } from "../_screens/menu";
 import { PantryPane } from "../_screens/pantry";
 import { ProductForm } from "../_screens/product-form";
@@ -43,7 +44,28 @@ function KitchenScreen() {
   const closeToast = useCallback(() => setToast(null), []);
   const close = useCallback(() => setOpen(null), []);
   const notebook = useRef<HTMLInputElement>(null);
+  const receiptPdf = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
+
+  const readReceipt = async (picked: File) => {
+    if (!spaceId) return;
+    setUploading(true);
+    try {
+      const form = new FormData();
+      form.append("pdf", picked);
+      const result = await api<AddReceiptResult>(`/spaces/${spaceId}/receipts`, { method: "POST", body: form });
+      if (result.state === "review") {
+        router.push(`/receipts/${result.receiptId}`);
+        return;
+      }
+      setOpen(null);
+      setToast(result.state === "already" ? "Цей чек уже додано" : "Не вийшло прочитати цей чек");
+    } catch {
+      setToast("Не вийшло прочитати цей чек");
+    } finally {
+      setUploading(false);
+    }
+  };
 
   const readNotebook = async (picked: File) => {
     if (!spaceId) return;
@@ -127,14 +149,51 @@ function KitchenScreen() {
           />
         </ActionSheet>
       )}
+      <input
+        ref={receiptPdf}
+        type="file"
+        accept="application/pdf"
+        hidden
+        onChange={(e) => {
+          const picked = e.target.files?.[0];
+          if (picked) void readReceipt(picked);
+          e.target.value = "";
+        }}
+      />
+
       {open === "addReceipt" && (
-        <ActionSheet title="Поповнити запаси" onClose={close}>
-          <ActionRow
-            icon={<PencilSimple size={26} aria-hidden="true" />}
-            title="Додати вручну"
-            subtitle="Один продукт, без чека"
-            onClick={() => setOpen("product")}
-          />
+        <ActionSheet title="Поповнити запаси" onClose={close} plain bottom={34}>
+          <div className="flex flex-none flex-col gap-4 overflow-hidden rounded-[22px] bg-surface px-4 pt-[18px] pb-4">
+            <div>
+              <h2 className="t-head m-0 text-ink">Чек із застосунку магазину</h2>
+              <p className="t-sub m-0 text-muted">Найточніше: читаємо текст, а не фото</p>
+            </div>
+            <ol className="m-0 flex list-none items-start p-0">
+              <ReceiptStep text="Відкрий чек у застосунку">
+                <Receipt size={28} aria-hidden="true" />
+              </ReceiptStep>
+              <ReceiptStep text="Натисни «Поділитися»">
+                <Export size={28} aria-hidden="true" />
+              </ReceiptStep>
+              <ReceiptStep text="Вибери чат «Халабуда»">
+                <span className={`${plaidClass("RED")} flex size-[54px] items-center justify-center rounded-[17px] text-white`}>
+                  <Tent size={30} weight="fill" aria-hidden="true" />
+                </span>
+              </ReceiptStep>
+            </ol>
+            <Button variant="secondary" disabled={uploading} onClick={() => receiptPdf.current?.click()}>
+              Або вибрати PDF тут
+            </Button>
+          </div>
+          {/* «Сфотографувати чек» зʼявиться разом із моделлю для фото (RECEIPT_VISION): без ключа кнопки немає. */}
+          <div className="flex-none overflow-hidden rounded-[22px] bg-surface">
+            <ActionRow
+              icon={<PencilSimple size={26} aria-hidden="true" />}
+              title="Додати вручну"
+              subtitle="Один продукт, без чека"
+              onClick={() => setOpen("product")}
+            />
+          </div>
         </ActionSheet>
       )}
       {open === "link" && spaceId && <LinkSheet spaceId={spaceId} onClose={close} onDraft={(recipe) => setOpen({ recipe })} />}
@@ -142,5 +201,15 @@ function KitchenScreen() {
       {open && typeof open === "object" && spaceId && <RecipeForm spaceId={spaceId} start={open.recipe} onClose={close} onProblem={setToast} />}
       {toast && <Toast text={toast} onClose={closeToast} />}
     </div>
+  );
+}
+
+/** Крок «як поділитися чеком»: іконка в сірому квадраті й підпис під нею. */
+function ReceiptStep({ text, children }: { text: string; children: ReactNode }) {
+  return (
+    <li className="flex flex-1 flex-col items-center gap-2 text-center">
+      <span className="flex size-[54px] items-center justify-center rounded-[17px] bg-fill text-ink">{children}</span>
+      <span className="text-[14px] leading-[18px] text-ink">{text}</span>
+    </li>
   );
 }

@@ -29,7 +29,7 @@ export interface ItemInput {
 }
 
 /** Що було в запасах до покупки. absent — продукту там не було, «Повернути» його прибере. */
-type PantryBefore = { absent: true } | { level: StockLevel; place: Place; acquiredAt: string; eatDays: number | null; note: string | null };
+export type PantryBefore = { absent: true } | { level: StockLevel; place: Place; acquiredAt: string; eatDays: number | null; note: string | null };
 
 export interface Person {
   id: string;
@@ -268,20 +268,7 @@ export async function setBought(db: Db, now: Date, actor: Member, itemId: string
           : null;
         return { state: "already", by: buyer ? person(buyer) : null };
       }
-      let before: PantryBefore | null = null;
-      if (food) {
-        const pantry = await tx.pantryItem.findUnique({ where: { productId: product.id } });
-        before = pantry
-          ? { level: pantry.level, place: pantry.place, acquiredAt: dateFromDb(pantry.acquiredAt), eatDays: pantry.eatDays, note: pantry.note }
-          : { absent: true };
-        // Нова покупка починає відлік терміну заново; свій термін продукту (eatDays) лишається.
-        const today = dateToDb(localDate(now, actor.space.timezone));
-        await tx.pantryItem.upsert({
-          where: { productId: product.id },
-          create: { productId: product.id, spaceId: actor.spaceId, level: "HAVE", place: product.place ?? defaultPlace(product.kind), acquiredAt: today },
-          update: { level: "HAVE", acquiredAt: today },
-        });
-      }
+      const before = food ? await stockUp(tx, product, localDate(now, actor.space.timezone)) : null;
       await tx.shoppingItem.update({
         where: { id: item.id },
         data: { boughtAt: now, boughtById: actor.id, pantryBefore: before ?? Prisma.DbNull },
@@ -305,6 +292,23 @@ export async function setBought(db: Db, now: Date, actor: Member, itemId: string
     else await tx.shoppingItem.update({ where: { id: item.id }, data: { boughtAt: null, boughtById: null, pantryBefore: Prisma.DbNull } });
     return { state: "returned" };
   });
+}
+
+/**
+ * Куплена їжа знову «Є», і термін рахуємо від дня покупки; свій термін продукту (eatDays) лишається.
+ * Повертає, що було до того, щоб «Повернути» відновило саме це.
+ */
+export async function stockUp(tx: Tx, product: Product, day: string): Promise<PantryBefore> {
+  const pantry = await tx.pantryItem.findUnique({ where: { productId: product.id } });
+  const acquiredAt = dateToDb(day);
+  await tx.pantryItem.upsert({
+    where: { productId: product.id },
+    create: { productId: product.id, spaceId: product.spaceId, level: "HAVE", place: product.place ?? defaultPlace(product.kind), acquiredAt },
+    update: { level: "HAVE", acquiredAt },
+  });
+  return pantry
+    ? { level: pantry.level, place: pantry.place, acquiredAt: dateFromDb(pantry.acquiredAt), eatDays: pantry.eatDays, note: pantry.note }
+    : { absent: true };
 }
 
 function person(m: { id: string; plaid: Plaid | null; user: { displayName: string } }): Person {

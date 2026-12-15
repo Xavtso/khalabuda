@@ -626,3 +626,32 @@ export interface WishPreview {
 export function useWishes(spaceId: string | undefined) {
   return useQuery({ queryKey: [spaceId, "wishes"], queryFn: () => api<WishBoard>(`/spaces/${spaceId}/wishes`), enabled: !!spaceId });
 }
+
+// ---------- Чеки ----------
+
+export interface ReceiptGuess {
+  name: string;
+  picture: string | null;
+}
+
+export interface ReceiptView {
+  id: string;
+  title: string;
+  applied: boolean;
+  complete: boolean;
+  questions: { lineId: string; printed: string; guesses: ReceiptGuess[] }[];
+  home: { lineId: string; name: string; quantity: string | null; picture: string | null }[];
+  other: string[];
+}
+
+export type AddReceiptResult = { state: "review"; receiptId: string } | { state: "already" } | { state: "unreadable" };
+
+export function useReceipt(spaceId: string | undefined, receiptId: string) {
+  return useQuery({
+    queryKey: [spaceId, "receipt", receiptId],
+    queryFn: () => api<ReceiptView>(`/spaces/${spaceId}/receipts/${receiptId}`),
+    enabled: !!spaceId,
+    // Чек бачить лише той, хто його завантажив, і поки він перевіряє, ніхто інший його не змінить.
+    refetchInterval: false,
+  });
+}
