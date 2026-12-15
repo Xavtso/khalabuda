@@ -1,6 +1,8 @@
 import type { Prisma } from "@/generated/prisma/client";
 import type { Db } from "@/server/db";
 import { planLines } from "./calendar";
+import { shouldAskMeals } from "./menu";
+import { eatTomorrow } from "./pantry";
 import { MINUTE_MS, dateToDb, dayOfMonth, localDate, localTime, quietUntil, shiftDate, weekdayTitle } from "./time";
 
 type Tx = Prisma.TransactionClient;
@@ -168,15 +170,22 @@ export async function enqueueDigests(db: Db, now: Date): Promise<void> {
     if (await db.notification.findUnique({ where: { dedupeKey: key }, select: { id: true } })) continue;
     const text = await digestText(db, member.id, today);
     if (!text) continue;
-    await notify(db, now, member.id, "digest", { text, open: "/", button: "Відкрити халабуду" }, key);
+    // Кнопка одна: коли питаємо про їжу, вона веде одразу до вибору страв.
+    const ask = text.includes(MEAL_QUESTION);
+    await notify(db, now, member.id, "digest", ask ? { text, open: "/kitchen/ask", button: "Що їсти завтра" } : { text, open: "/", button: "Відкрити халабуду" }, key);
   }
 }
 
-/** Зведення на завтра: плани всіх, твої справи і що чекає твого підтвердження. Порожнє: null. */
+const MEAL_QUESTION = "Що їсти завтра?";
+
+/**
+ * Зведення на завтра (4.8): плани всіх, твої справи, що краще зʼїсти, що чекає твого підтвердження
+ * і питання «Що їсти завтра». Порожнє: null.
+ */
 export async function digestText(db: Db, membershipId: string, today: string): Promise<string | null> {
   const tomorrow = shiftDate(today, 1);
   const viewer = await db.membership.findUniqueOrThrow({ where: { id: membershipId }, include: { space: true } });
-  const [plans, mine, waiting] = await Promise.all([
+  const [plans, mine, waiting, eat, askMeals] = await Promise.all([
     planLines(db, viewer, tomorrow),
     db.task.findMany({
       where: { assigneeId: membershipId, status: "ACCEPTED", dueDate: dateToDb(tomorrow) },
@@ -187,17 +196,21 @@ export async function digestText(db: Db, membershipId: string, today: string): P
       include: { assignee: { include: { user: { select: { displayName: true } } } } },
       orderBy: { updatedAt: "asc" },
     }),
+    eatTomorrow(db, viewer.spaceId, tomorrow),
+    shouldAskMeals(db, viewer, tomorrow),
   ]);
-  if (plans.length === 0 && mine.length === 0 && waiting.length === 0) return null;
+  if (plans.length === 0 && mine.length === 0 && waiting.length === 0 && eat.length === 0 && !askMeals) return null;
 
   const blocks = [`Завтра, ${weekdayTitle(tomorrow).toLowerCase()}, ${dayOfMonth(tomorrow)}`];
   if (plans.length) blocks.push(["Плани", ...plans].join("\n"));
   if (mine.length) {
     blocks.push(["Твої справи", ...mine.map((t) => `• ${t.title}${t.reward && t.createdById !== membershipId ? ` · ${t.reward}` : ""}`)].join("\n"));
   }
+  if (eat.length) blocks.push(["Краще зʼїсти завтра", ...eat.map((name) => `• ${name}`)].join("\n"));
   if (waiting.length) {
     blocks.push(["Чекає твого підтвердження", ...waiting.map((t) => `• ${t.title} · ${t.assignee?.user.displayName ?? ""}`)].join("\n"));
   }
+  if (askMeals) blocks.push(`${MEAL_QUESTION} Скажи, чого хочеш, і решту вирішать без тебе.`);
   return blocks.join("\n\n");
 }
 

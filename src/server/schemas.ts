@@ -96,3 +96,23 @@ export const RecipeSchema = z.object({
 export const RecipeBuySchema = z.object({ servings: z.number().int(), productIds: z.array(Id).max(60) });
 export const RecipeCookedSchema = z.object({ ranOut: z.array(Id).max(60) });
 export const RecipeImportSchema = z.object({ url: Text });
+
+// ---------- Меню ----------
+
+const MealSchema = z.enum(["BREAKFAST", "LUNCH", "DINNER"]);
+const Date10 = z.string().max(10);
+
+export const PlanSchema = z.object({ date: Date10, meal: MealSchema, kind: z.enum(["RECIPE", "ORDER", "LEFTOVERS", "ASK"]), recipeId: Id.nullable() });
+export const CookSchema = z.object({ date: Date10, meal: MealSchema, cookId: Id.nullable(), via: z.literal("REQUEST").optional() });
+export const MoveSchema = z.object({ date: Date10, meal: MealSchema, to: Date10 });
+export const FillSchema = z.object({ meal: MealSchema });
+export const UndoFillSchema = z.object({ filled: z.array(z.object({ id: Id, recipeId: Id })).max(7) });
+export const WeekBuySchema = z.object({ productIds: z.array(Id).max(200) });
+export const WishesSchema = z.object({ date: Date10, choices: z.array(z.object({ meal: MealSchema, choice: Id.nullable() })).max(3) });
+export const SpinSchema = z.object({
+  date: Date10,
+  meal: MealSchema,
+  attempt: z.number().int(),
+  participantIds: z.array(Id).max(6),
+  includeOrder: z.boolean(),
+});

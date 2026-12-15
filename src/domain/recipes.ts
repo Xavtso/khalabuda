@@ -16,6 +16,7 @@ import {
   type IngredientLine,
 } from "./recipes/ingredients";
 import { addProducts, pictureUrl, productFor, type Tx } from "./shopping";
+import { dateToDb, localDate } from "./time";
 
 export const ORIGINS = ["Наш", "Мамин", "Бабусин", "Татів"] as const;
 export const TITLE_MAX = 80;
@@ -165,7 +166,7 @@ const atHome = (row: IngredientRow) => !!row.product.pantry && AT_HOME.includes(
 /** Бракує, лише якщо продукт обовʼязковий, не основний (сіль, олія) і його немає вдома. */
 export const isMissing = (row: IngredientRow) => !row.optional && !row.product.isStaple && !atHome(row);
 
-const withPantry = { ingredients: { include: { product: { include: { pantry: true } } }, orderBy: { position: "asc" } } } as const;
+export const withPantry = { ingredients: { include: { product: { include: { pantry: true } } }, orderBy: { position: "asc" } } } as const;
 
 const coverUrl = (key: string | null, now: Date) => (key ? signedFileUrl(key, now) : null);
 
@@ -286,8 +287,11 @@ export async function buyForRecipe(db: Db, _now: Date, actor: Member, recipeId: 
   });
 }
 
-/** «Приготували»: що закінчилось, стає «Закінчилось» і йде в покупки. */
-export async function cookedRecipe(db: Db, _now: Date, actor: Member, recipeId: string, ranOut: string[]) {
+/**
+ * «Приготували»: що закінчилось, стає «Закінчилось» і йде в покупки.
+ * Страва з сьогоднішнього меню стає зготованою: з цього рахуємо, хто готує.
+ */
+export async function cookedRecipe(db: Db, now: Date, actor: Member, recipeId: string, ranOut: string[]) {
   if (ranOut.length > INGREDIENTS_MAX || ranOut.some((id) => !isUuid(id))) throw invalid();
   return db.$transaction(async (tx) => {
     const recipe = await tx.recipe.findFirst({ where: { id: recipeId, spaceId: actor.spaceId, archivedAt: null }, include: { ingredients: true } });
@@ -295,6 +299,12 @@ export async function cookedRecipe(db: Db, _now: Date, actor: Member, recipeId: 
     const own = new Set(recipe.ingredients.map((row) => row.productId));
     if (ranOut.some((id) => !own.has(id))) throw invalid();
     const added = await markOut(tx, actor, ranOut);
+    const plan = await tx.mealPlan.findFirst({
+      where: { spaceId: actor.spaceId, date: dateToDb(localDate(now, actor.space.timezone)), recipeId, cookedAt: null },
+      orderBy: { meal: "asc" },
+    });
+    // Кухар — той, кого записали в меню; якщо нікого, то той, хто натиснув.
+    if (plan) await tx.mealPlan.update({ where: { id: plan.id }, data: { cookedAt: now, cookId: plan.cookId ?? actor.id } });
     return { added: added.length };
   });
 }

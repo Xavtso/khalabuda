@@ -27,7 +27,7 @@ export const isTracked = (kind: ProductKind): kind is TrackedKind => kind in SHE
 // Довше восьми тижнів продукт у холодильнику не живе, а степер іде тижнями після двох.
 export const EAT_DAYS_MAX = 56;
 // «Зʼїсти першим»: те, чому лишилось до трьох днів.
-const SOON_DAYS = 3;
+export const SOON_DAYS = 3;
 
 /**
  * Скільки днів лишилось до кінця терміну, або null, якщо не стежимо:
@@ -54,7 +54,7 @@ export function eatLabel(left: number): string | null {
 }
 
 /** Дні за типом у цій халабуді: свої налаштування поверх стартових. */
-async function kindDays(db: Db | Tx, spaceId: string): Promise<Record<TrackedKind, number>> {
+export async function kindDays(db: Db | Tx, spaceId: string): Promise<Record<TrackedKind, number>> {
   const own = await db.shelfLife.findMany({ where: { spaceId } });
   const days: Record<TrackedKind, number> = { ...SHELF_DAYS };
   for (const row of own) if (isTracked(row.kind)) days[row.kind] = row.days;
@@ -134,6 +134,28 @@ export async function pantryView(db: Db, now: Date, actor: Member) {
     eatDays: all.filter((row) => row.eatDays !== null).map((row) => ({ name: row.product.name, days: row.eatDays! })),
     kindDays: days,
   };
+}
+
+/**
+ * Для вечірнього зведення: продукти, чий останній добрий день — завтра.
+ * Прострочене тут не повторюємо щовечора: його видно в «Зʼїсти першим».
+ */
+export async function eatTomorrow(db: Db, spaceId: string, tomorrow: string): Promise<string[]> {
+  const [rows, days] = await Promise.all([
+    db.pantryItem.findMany({ where: { spaceId, level: { not: "OUT" } }, include: { product: true } }),
+    kindDays(db, spaceId),
+  ]);
+  return rows
+    .filter(
+      (row) =>
+        daysLeft(
+          { place: row.place, acquiredAt: dateFromDb(row.acquiredAt), eatDays: row.eatDays },
+          isTracked(row.product.kind) ? days[row.product.kind] : null,
+          tomorrow,
+        ) === 0,
+    )
+    .map((row) => row.product.name)
+    .sort((a, b) => a.localeCompare(b, "uk"));
 }
 
 async function ownPantry(tx: Tx, actor: Member, productIds: string[]) {

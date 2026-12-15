@@ -169,6 +169,13 @@ export function weekendChoice(today: string): string {
   return saturday <= shiftDate(today, 1) ? shiftDate(today, 2) : saturday;
 }
 
+const WEEKDAYS_UNTIL = ["понеділка", "вівторка", "середи", "четверга", "пʼятниці", "суботи", "неділі"];
+
+/** «до четверга»: до якого дня щось краще встигнути. */
+export function untilWeekday(date: string): string {
+  return `до ${WEEKDAYS_UNTIL[weekdayOf(date) - 1]}`;
+}
+
 export function weekdayTitle(date: string): string {
   const name = WEEKDAYS[weekdayOf(date) - 1];
   return name.charAt(0).toUpperCase() + name.slice(1);

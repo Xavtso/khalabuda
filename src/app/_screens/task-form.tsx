@@ -202,8 +202,10 @@ export function TaskForm({
   task,
   series,
   recipe,
+  presetTitle,
   onClose,
   onDeleted,
+  onCreated,
 }: {
   spaceId: string;
   today: string;
@@ -214,13 +216,17 @@ export function TaskForm({
   series?: SeriesView;
   /** «Попросити» з рецепта: назва вже написана, а просьба памʼятає рецепт. */
   recipe?: { id: string; title: string };
+  /** «Відкупитись» з колеса, коли страви ще немає: «Приготувати вечерю». */
+  presetTitle?: string;
   onClose: () => void;
   onDeleted?: () => void;
+  /** Просьбу створено: меню запише виконавця кухарем. */
+  onCreated?: (assigneeId: string | null) => Promise<unknown> | void;
 }) {
   const client = useQueryClient();
   const editing = !!task || !!series;
   const [id] = useState(() => task?.id ?? series?.id ?? crypto.randomUUID());
-  const [title, setTitle] = useState(task?.title ?? series?.title ?? (recipe ? `Приготувати «${recipe.title}»` : ""));
+  const [title, setTitle] = useState(task?.title ?? series?.title ?? (recipe ? `Приготувати «${recipe.title}»` : (presetTitle ?? "")));
   const [due, setDue] = useState(task?.dueDate ?? today);
   const [mode, setMode] = useState<Mode>(series ? "repeat" : "once");
   const [freq, setFreq] = useState<RepeatFreq>(series?.freq ?? "WEEKLY");
@@ -241,7 +247,7 @@ export function TaskForm({
           : seriesPeople.length
             ? me
             : "any"
-        : recipe
+        : recipe || presetTitle
           ? (members.find((m) => m.id !== me)?.id ?? me)
           : me,
   );
@@ -268,6 +274,7 @@ export function TaskForm({
   const note = asked.length ? `${listNames(asked)} ${asked.length > 1 ? "погоджуються" : "погоджується"} один раз, далі черга йде сама.` : null;
 
   const done = async () => {
+    if (!editing && !repeat) await onCreated?.(who === "any" ? null : who);
     await client.invalidateQueries({ queryKey: [spaceId] });
     onClose();
   };

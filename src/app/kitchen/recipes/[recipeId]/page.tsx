@@ -27,7 +27,11 @@ export default function RecipePage({ params }: { params: Promise<{ recipeId: str
   const router = useRouter();
   const spaceId = useCurrentSpaceId();
   const recipe = useRecipe(spaceId, recipeId);
-  const back = useCallback(() => router.push("/kitchen"), [router]);
+  // Рецепт відкривають і з «Рецептів», і з меню дня: «Назад» веде туди, звідки прийшли.
+  const back = useCallback(
+    () => router.push(new URLSearchParams(window.location.search).get("from") === "menu" ? "/kitchen" : "/kitchen?tab=recipes"),
+    [router],
+  );
   useEffect(() => showBackButton(back), [back]);
 
   if (recipe.error instanceof ApiError) {
@@ -271,20 +275,20 @@ function RecipeScreen({ spaceId, recipe, onGone }: { spaceId: string; recipe: Re
             {ranOut.length ? `У покупки: ${ranOut.length}` : "Усе ще є"}
           </Button>
         ) : shopping ? (
-          allListed ? (
-            <>
+          <>
+            {allListed ? (
               <Link href="/shopping" className={buttonClass("primary", "lg", "flex-1")}>
                 Відкрити покупки
               </Link>
-              <Button variant="secondary" size="lg" className="px-5" onClick={() => setCooked(true)}>
-                Приготували
+            ) : (
+              <Button size="lg" className="flex-1" disabled={buy.isPending} onClick={() => (toBuy.length ? buy.mutate() : setCooking(true))}>
+                {toBuy.length ? `Докупити: ${toBuy.length}` : "Усе є, готуємо"}
               </Button>
-            </>
-          ) : (
-            <Button size="lg" className="flex-1" disabled={buy.isPending} onClick={() => (toBuy.length ? buy.mutate() : setCooking(true))}>
-              {toBuy.length ? `Докупити: ${toBuy.length}` : "Усе є, готуємо"}
-            </Button>
-          )
+            )}
+            <Link href="/kitchen/week" className={buttonClass("secondary", "lg", "px-5")}>
+              У меню
+            </Link>
+          </>
         ) : (
           <>
             <Button size="lg" className="flex-1" onClick={() => setCooked(true)}>

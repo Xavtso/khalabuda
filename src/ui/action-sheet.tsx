@@ -5,10 +5,10 @@ import { useEffect, type ReactNode } from "react";
 import { showBackButton } from "@/telegram";
 
 /**
- * Короткий аркуш знизу з кількома способами («Новий рецепт», «Поповнити запаси»):
- * назва зліва, хрестик справа, затемнення закриває.
+ * Аркуш знизу: назва зліва, хрестик справа, затемнення закриває. Звичайно в ньому кілька способів
+ * («Новий рецепт», «Поповнити запаси») в одній картці; plain — свій вміст («Четвер, вечеря»), що гортається.
  */
-export function ActionSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function ActionSheet({ title, onClose, plain = false, children }: { title: string; onClose: () => void; plain?: boolean; children: ReactNode }) {
   useEffect(() => showBackButton(onClose), [onClose]);
   return (
     <div role="dialog" aria-modal="true" aria-label={title} className="fixed inset-0 z-20">
@@ -21,11 +21,12 @@ export function ActionSheet({ title, onClose, children }: { title: string; onClo
         style={{ background: "color-mix(in srgb, var(--shade) 50%, transparent)" }}
       />
       <section
-        className="sheet absolute inset-x-0 bottom-0 flex flex-col gap-3.5 rounded-t-[34px] bg-ground px-4 pt-[7px]"
-        style={{ paddingBottom: "calc(34px + var(--inset-bottom))" }}
+        aria-label={title}
+        className="sheet no-scrollbar absolute inset-x-0 bottom-0 flex flex-col gap-3.5 overflow-y-auto rounded-t-[34px] bg-ground px-4 pt-[7px]"
+        style={{ paddingBottom: `calc(${plain ? 30 : 34}px + var(--inset-bottom))`, maxHeight: "calc(100% - 64px - var(--inset-top))" }}
       >
-        <div aria-hidden="true" className="h-[5px] w-9 self-center rounded-[3px] bg-faint opacity-50" />
-        <div className="flex items-center justify-between px-1">
+        <div aria-hidden="true" className="h-[5px] w-9 flex-none self-center rounded-[3px] bg-faint opacity-50" />
+        <div className="flex flex-none items-center justify-between px-1">
           <h1 className="t-2 m-0 text-ink">{title}</h1>
           <button
             type="button"
@@ -36,7 +37,7 @@ export function ActionSheet({ title, onClose, children }: { title: string; onClo
             <X size={20} weight="bold" aria-hidden="true" />
           </button>
         </div>
-        <div className="flex-none overflow-hidden rounded-[22px] bg-surface">{children}</div>
+        {plain ? <div className="flex flex-none flex-col gap-3.5">{children}</div> : <div className="flex-none overflow-hidden rounded-[22px] bg-surface">{children}</div>}
       </section>
     </div>
   );

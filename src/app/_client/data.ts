@@ -495,3 +495,92 @@ export function useRecipe(spaceId: string | undefined, recipeId: string) {
     retry: (count, error) => !(error instanceof ApiError) && count < 2,
   });
 }
+
+// ---------- Меню ----------
+
+export type Meal = "BREAKFAST" | "LUNCH" | "DINNER";
+export type PlanKind = "RECIPE" | "TEXT" | "ORDER" | "LEFTOVERS" | "ASK";
+
+export interface DishState {
+  id: string;
+  title: string;
+  cover: string | null;
+  haveAll: boolean;
+  missing: number;
+  listed: string[];
+  soon: { text: string; left: number } | null;
+}
+
+export interface PlanView {
+  id: string;
+  date: string;
+  meal: Meal;
+  kind: PlanKind;
+  dish: DishState | null;
+  cookId: string | null;
+  cooked: boolean;
+}
+
+export interface MenuDay {
+  today: string;
+  meals: { meal: Meal; plan: PlanView | null; choices: (DishState & { people: string[] })[] }[];
+  week: { date: string; plan: PlanView | null }[];
+  ask: { date: string; show: boolean; people: string[] };
+}
+
+export interface NeedRow {
+  productId: string;
+  name: string;
+  picture: string | null;
+  amount: number | null;
+  unit: string | null;
+  uses: { recipeId: string; title: string; date: string }[];
+}
+
+export interface MenuWeek {
+  today: string;
+  days: { date: string; plan: PlanView | null; wishes: { title: string; cover: string | null }[] }[];
+  need: NeedRow[];
+}
+
+export interface MealAskView {
+  date: string;
+  meals: { meal: Meal; mine: string | null; options: { id: string; title: string; cover: string | null; people: string[] }[] }[];
+}
+
+export interface WheelSpinView {
+  attempt: number;
+  winnerId: string | null;
+  participantIds: string[];
+  includeOrder: boolean;
+}
+
+export function useMenu(spaceId: string | undefined) {
+  return useQuery({ queryKey: [spaceId, "menu", "day"], queryFn: () => api<MenuDay>(`/spaces/${spaceId}/menu`), enabled: !!spaceId });
+}
+
+export function useMenuWeek(spaceId: string | undefined, meal: Meal) {
+  return useQuery({
+    queryKey: [spaceId, "menu", "week", meal],
+    queryFn: () => api<MenuWeek>(`/spaces/${spaceId}/menu/week?meal=${meal}`),
+    enabled: !!spaceId,
+  });
+}
+
+export function useMenuOptions(spaceId: string | undefined) {
+  return useQuery({ queryKey: [spaceId, "menu", "options"], queryFn: () => api<DishState[]>(`/spaces/${spaceId}/menu/options`), enabled: !!spaceId });
+}
+
+export function useMealAsk(spaceId: string | undefined) {
+  return useQuery({ queryKey: [spaceId, "menu", "ask"], queryFn: () => api<MealAskView>(`/spaces/${spaceId}/menu/wishes`), enabled: !!spaceId });
+}
+
+export function useWheel(spaceId: string | undefined, date: string, meal: Meal) {
+  return useQuery({
+    queryKey: [spaceId, "menu", "wheel", date, meal],
+    queryFn: () => api<{ latest: WheelSpinView | null }>(`/spaces/${spaceId}/menu/wheel?date=${date}&meal=${meal}`),
+    enabled: !!spaceId && !!date,
+    // Результат колеса на екрані не міняємо посеред анімації: оновлюємо лише після «Перекрутити».
+    refetchInterval: false,
+  });
+}
