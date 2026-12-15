@@ -1,4 +1,8 @@
 import { createBot } from "@/bot";
+import { telegramSender } from "@/bot/sender";
+import { enqueueEventReminders } from "@/domain/calendar";
+import { deliverDue, enqueueDigests } from "@/domain/notifications";
+import { db } from "@/server/db";
 import { reportError } from "@/server/report";
 
 const token = process.env.BOT_TOKEN ?? "";
@@ -16,11 +20,37 @@ async function crash(error: unknown) {
 process.on("unhandledRejection", crash);
 process.on("uncaughtException", crash);
 
-const bot = createBot(token, appUrl);
+const bot = createBot(token, appUrl, db);
+const sender = telegramSender(bot.api, appUrl);
+
+// Розклад (розділ 2 плану): раз на хвилину зведення, нагадування про події й черга сповіщень.
+const TICK_MS = 60_000;
+let busy = false;
+async function tick() {
+  // Повільний Telegram не має запустити друге коло поверх першого.
+  if (busy) return;
+  busy = true;
+  try {
+    const now = new Date();
+    await enqueueDigests(db, now);
+    await enqueueEventReminders(db, now);
+    const report = await deliverDue(db, now, sender);
+    for (const failed of report.gaveUp) await reportError("сповіщення", new Error(`${failed.id}: ${failed.error}`));
+  } catch (error) {
+    await reportError("розклад", error);
+  } finally {
+    busy = false;
+  }
+}
+const timer = setInterval(() => void tick(), TICK_MS);
+void tick();
 
 // Docker шле SIGTERM: даємо боту дочитати поточне оновлення, інакше Telegram надішле його вдруге.
 for (const signal of ["SIGINT", "SIGTERM"] as const) {
-  process.once(signal, () => void bot.stop());
+  process.once(signal, () => {
+    clearInterval(timer);
+    void bot.stop();
+  });
 }
 
 await bot.start({ onStart: (me) => console.log(`worker: бот @${me.username} слухає`) }).catch(crash);

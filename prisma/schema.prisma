@@ -194,7 +194,7 @@ model Task {
   reward        String? // довільний текст: "100 грн", "цьом"
   rewardGivenAt DateTime?  @db.Timestamptz(3) // DONE і null = нагороду ще винні
   counterReward String? // умови виконавця для COUNTERED: інша нагорода
-  counterDue    DateTime? @db.Date // або інший день; порожнє = цю умову не міняємо
+  counterDue    DateTime?  @db.Date // або інший день; порожнє = цю умову не міняємо
   dueAt         DateTime?  @db.Timestamptz(3)
   remindAt      DateTime?  @db.Timestamptz(3)
   completedAt   DateTime?  @db.Timestamptz(3)
@@ -327,20 +327,20 @@ enum ItemPriority {
 }
 
 model ShoppingItem {
-  id         String       @id @default(uuid()) @db.Uuid
-  spaceId    String       @db.Uuid
-  productId  String       @db.Uuid
-  addedById  String       @db.Uuid
-  boughtById String?      @db.Uuid
-  amount     Decimal?     @db.Decimal(10, 2)
-  unit       String? // "пачка", "шт", "кг", "л", "банка"
-  details    String? // "72%, по 400 г"
-  brand      String?
-  recipeId   String?      @db.Uuid // звідки «до пасти»
-  priority   ItemPriority @default(NEED)
-  boughtAt   DateTime?    @db.Timestamptz(3) // null = ще не куплено
+  id           String       @id @default(uuid()) @db.Uuid
+  spaceId      String       @db.Uuid
+  productId    String       @db.Uuid
+  addedById    String       @db.Uuid
+  boughtById   String?      @db.Uuid
+  amount       Decimal?     @db.Decimal(10, 2)
+  unit         String? // "пачка", "шт", "кг", "л", "банка"
+  details      String? // "72%, по 400 г"
+  brand        String?
+  recipeId     String?      @db.Uuid // звідки «до пасти»
+  priority     ItemPriority @default(NEED)
+  boughtAt     DateTime?    @db.Timestamptz(3) // null = ще не куплено
   pantryBefore Json? // стан запасів до покупки, щоб «Повернути» відновило саме його
-  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+  createdAt    DateTime     @default(now()) @db.Timestamptz(3)
 
   space    Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
   product  Product     @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
@@ -395,23 +395,24 @@ enum EventVisibility {
 // Повтор зберігаємо правилом, а не копіями подій.
 // Повтори рахуємо в timezone, інакше перехід на літній час зсуне їх на годину.
 model Event {
-  id          String           @id @default(uuid()) @db.Uuid
-  spaceId     String           @db.Uuid
-  createdById String           @db.Uuid
-  title       String
-  place       String?
-  startsAt    DateTime         @db.Timestamptz(3)
-  endsAt      DateTime         @db.Timestamptz(3)
-  allDay      Boolean          @default(false)
-  timezone    String           @default("Europe/Kyiv")
-  rrule       String? // напр. "FREQ=WEEKLY;BYDAY=TU"
-  repeatUntil DateTime?        @db.Timestamptz(3)
-  visibility  EventVisibility  @default(FULL)
-  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
-  space       Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
-  createdBy   Membership       @relation(fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
-  members     EventMember[]
-  exceptions  EventException[]
+  id           String           @id @default(uuid()) @db.Uuid
+  spaceId      String           @db.Uuid
+  createdById  String           @db.Uuid
+  title        String
+  place        String?
+  startsAt     DateTime         @db.Timestamptz(3)
+  endsAt       DateTime         @db.Timestamptz(3)
+  allDay       Boolean          @default(false)
+  timezone     String           @default("Europe/Kyiv")
+  rrule        String? // напр. "FREQ=WEEKLY;BYDAY=TU"
+  repeatUntil  DateTime?        @db.Timestamptz(3)
+  visibility   EventVisibility  @default(FULL)
+  remindBefore Int? // за скільки хвилин до початку нагадати тим, у кого EventMember.remind; null = не нагадувати
+  createdAt    DateTime         @default(now()) @db.Timestamptz(3)
+  space        Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy    Membership       @relation(fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  members      EventMember[]
+  exceptions   EventException[]
 
   @@unique([id, spaceId])
   @@index([spaceId, startsAt])
@@ -499,6 +500,7 @@ model RecipeIngredient {
   amount    Decimal? @db.Decimal(10, 2) // на servings порцій; null = «за смаком»
   unit      String?
   optional  Boolean  @default(false)
+  position  Int      @default(0) // порядок, як записали: сам ключ рядка порядку не тримає
   recipe    Recipe   @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Cascade)
   product   Product  @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
 
@@ -613,6 +615,7 @@ model Receipt {
   lines        ReceiptLine[]
   source       ReceiptSource
   sellerId     String? // ПН продавця
+  complete     Boolean       @default(true) // сума рядків зійшлась із підсумком; ні — якийсь рядок могли не прочитати
 
   @@unique([id, spaceId])
   @@unique([spaceId, fiscalKey])

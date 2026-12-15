@@ -28,6 +28,8 @@
   --color-off: var(--off);
   --color-scrim: var(--scrim);
   --color-shade: var(--shade);
+  --color-night: var(--night);
+  --color-nightsub: var(--nightsub);
   --color-white: var(--white);
   --font-sans: Fixel, -apple-system, system-ui, sans-serif;
 }
