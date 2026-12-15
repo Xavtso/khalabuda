@@ -5,7 +5,8 @@ import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react
 import { Button } from "@/ui/button";
 import * as telegram from "@/telegram";
 import { NetworkError, SessionError } from "./api";
-import { useTelegramTheme } from "./theme";
+import { useMe } from "./data";
+import { useTelegramTheme, useThemePreference } from "./theme";
 
 // Дані оновлюємо опитуванням раз на 10 с, доки екран відкритий: у webview це надійніше за вебсокети.
 const POLL_MS = 10_000;
@@ -29,9 +30,16 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <QueryClientProvider client={client}>
       <OfflineBar />
+      <PreferenceSync />
       <SessionGate>{children}</SessionGate>
     </QueryClientProvider>
   );
+}
+
+function PreferenceSync() {
+  const me = useMe();
+  useThemePreference(me.data?.user.theme);
+  return null;
 }
 
 const subscribeOnline = (notify: () => void) => {

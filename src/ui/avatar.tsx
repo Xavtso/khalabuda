@@ -43,30 +43,46 @@ export function AvatarStack({ people, size = 36 }: { people: { plaid: Plaid; nam
   );
 }
 
-/** Клітинка-зразок: квадрат для вибору клітинки в «Налаштуваннях» і на запрошенні. */
-export function PlaidSwatch({ plaid, size = 44, selected, label, onClick }: {
+/**
+ * Клітинка-зразок для вибору. tone="card" — у картці «Налаштувань» (44, обвідка кольору картки),
+ * "night" — на темному тлі запрошення (60, біле кільце навколо вибраної).
+ */
+export function PlaidSwatch({ plaid, size, selected, label, onClick, tone = "card" }: {
   plaid: Plaid;
-  size?: number;
+  size?: number | string;
   selected?: boolean;
   label: string;
   onClick?: () => void;
+  tone?: "card" | "night";
 }) {
+  const night = tone === "night";
+  const side = size ?? (night ? 60 : 44);
+  const ring = selected ? (night ? "var(--white)" : "var(--ink)") : "transparent";
   return (
     <button
       type="button"
       aria-label={label}
-      aria-pressed={selected}
+      aria-pressed={!!selected}
       onClick={onClick}
-      className={`${plaidClass(plaid)} box-border cursor-pointer rounded-[15px] border-[3px] border-surface p-0`}
+      className={`${plaidClass(plaid)} box-border flex-none cursor-pointer border-[3px] p-0 ${night ? "rounded-[20px] border-night" : "rounded-[15px] border-surface"}`}
       style={{
-        width: size,
-        height: size,
+        width: side,
+        height: side,
         "--s": 0.75,
-        boxShadow: `0 0 0 2.5px ${selected ? "var(--ink)" : "transparent"}`,
+        boxShadow: `0 0 0 ${night ? 3 : 2.5}px ${ring}`,
       } as CSSProperties}
     />
   );
 }
+
+export const PLAID_NAMES: Record<Plaid, string> = {
+  RED: "червона",
+  BLUE: "синя",
+  GREEN: "зелена",
+  AMBER: "медова",
+  TEAL: "бірюзова",
+  PLUM: "сливова",
+};
 
 /** Вузька смужка в клітинку: позначка події людини в рядку. */
 export function PlaidStripe({ plaid }: { plaid: Plaid }) {

@@ -33,6 +33,10 @@
   --scrim: #4A4756; /* фон під аркушем */
   --shade: #1F1C2B; /* тіні однакові в обох темах */
   --white: #FFFFFF; /* теж однаковий: літера на клітинці, кружечок тумблера, текст тосту */
+  --night: #1F1C2B; /* темне тло запрошення й першого запуску, у світлій темі теж */
+  --nightsub: #CFCBDB; /* підпис на ньому */
+  --lamp1: #FFCF40; /* серце світла під канопою запрошення */
+  --lamp2: #FFB84A;
   --plaid-red: #CC2F45; --plaid-red-band: #8E1B2D; --plaid-red-thread: #FFE3DC;
   --plaid-blue: #2E62C9; --plaid-blue-band: #1B3F8B; --plaid-blue-thread: #DCE8FF;
   --plaid-green: #1A835C; --plaid-green-band: #125E43; --plaid-green-thread: #FFF0B8;
@@ -68,6 +72,7 @@
   --lampa: 0.62;
   --lampb: 0.24;
   --scrim: #050407;
+  --night: #0E0D13;
   --plaid-red: #B82A3E; --plaid-red-band: #741625; --plaid-red-thread: #DBC3BD;
   --plaid-blue: #2958B5; --plaid-blue-band: #163472; --plaid-blue-thread: #BDC8DB;
   --plaid-green: #177653; --plaid-green-band: #0F4D37; --plaid-green-thread: #DBCE9E;

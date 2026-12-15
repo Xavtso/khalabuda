@@ -24,3 +24,12 @@ export function appUrl(): string {
 export function adminChatId(): string {
   return process.env.ADMIN_CHAT_ID ?? "";
 }
+
+/** Імʼя бота для посилань t.me/<бот>?startapp=. Порожнє лише в розробці без бота. */
+export function botUsername(): string {
+  return process.env.BOT_USERNAME ?? "";
+}
+
+export function filesDir(): string {
+  return process.env.FILES_DIR || "./data/files";
+}

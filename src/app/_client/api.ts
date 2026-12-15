@@ -38,7 +38,10 @@ async function obtainInitData(): Promise<string> {
   if (fromTelegram) return fromTelegram;
   // У звичайному браузері під час розробки initData підписує сервер.
   if (process.env.NODE_ENV === "development") {
-    const res = await request("/api/v1/dev/init-data");
+    // ?as=2&name=Оля в адресі: друга людина в сусідній вкладці, щоб пройти запрошення без двох телефонів.
+    const page = new URLSearchParams(window.location.search);
+    const who = new URLSearchParams({ id: page.get("as") ?? "1", name: page.get("name") ?? "Віталій" });
+    const res = await request(`/api/v1/dev/init-data?${who}`);
     if (res.ok) return ((await res.json()) as { initData: string }).initData;
   }
   throw new SessionError("outside");

@@ -13,3 +13,10 @@ export function formatDayTitle(now: Date, timeZone: string): string {
   const text = new Intl.DateTimeFormat("uk-UA", { weekday: "long", day: "numeric", month: "long", timeZone }).format(now);
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
+
+export const HOUR_MS = 60 * 60 * 1000;
+
+/** Найближча ціла година не раніше за at. */
+export function ceilToHour(at: Date): Date {
+  return new Date(Math.ceil(at.getTime() / HOUR_MS) * HOUR_MS);
+}

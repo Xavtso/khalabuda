@@ -5,6 +5,7 @@ type ColorScheme = "light" | "dark";
 
 interface WebApp {
   initData: string;
+  initDataUnsafe: { start_param?: string };
   colorScheme: ColorScheme;
   version: string;
   isVersionAtLeast(version: string): boolean;
@@ -18,6 +19,8 @@ interface WebApp {
   onEvent(event: "themeChanged", handler: () => void): void;
   offEvent(event: "themeChanged", handler: () => void): void;
   BackButton: { show(): void; hide(): void; onClick(handler: () => void): void; offClick(handler: () => void): void };
+  openTelegramLink(url: string): void;
+  showConfirm(message: string, callback: (ok: boolean) => void): void;
 }
 
 function webApp(): WebApp | null {
@@ -90,4 +93,28 @@ export function showBackButton(onBack: () => void): () => void {
 
 export function close(): void {
   webApp()?.close();
+}
+
+/**
+ * Що прийшло в t.me/<бот>?startapp=<...>: у нас це токен запрошення.
+ * У браузері під час розробки той самий параметр читаємо з адреси сторінки.
+ */
+export function startParam(): string {
+  const app = webApp();
+  if (app) return app.initDataUnsafe.start_param ?? "";
+  return new URLSearchParams(window.location.search).get("startapp") ?? "";
+}
+
+/** Вікно Telegram «Поділитися» з готовим посиланням. Поза Telegram показуємо посилання, щоб його скопіювати. */
+export function shareLink(link: string): void {
+  const app = webApp();
+  if (app) app.openTelegramLink(`https://t.me/share/url?url=${encodeURIComponent(link)}`);
+  else window.prompt("Посилання", link);
+}
+
+/** Рідне вікно «Так / Ні». */
+export function confirm(message: string): Promise<boolean> {
+  const app = webApp();
+  if (!app || !app.isVersionAtLeast("6.2")) return Promise.resolve(window.confirm(message));
+  return new Promise((resolve) => app.showConfirm(message, resolve));
 }
