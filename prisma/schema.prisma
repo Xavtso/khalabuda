@@ -1,0 +1,757 @@
+// Халабуда: справи, просьби й черги, покупки, вішліст, календар, кухня, чеки.
+// Prisma 7: адреса бази живе в prisma.config.ts, клієнт працює через @prisma/adapter-pg.
+// Частину правил Prisma не вміє описати, вони в prisma/constraints.sql (додати в першу міграцію).
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------- Акаунти ----------
+
+enum Theme {
+  TELEGRAM // як у Telegram
+  LIGHT
+  DARK
+}
+
+model User {
+  id           String         @id @default(uuid()) @db.Uuid
+  displayName  String
+  theme        Theme          @default(TELEGRAM)
+  botBlockedAt DateTime?      @db.Timestamptz(3) // бот отримав 403: не пишемо, доки людина сама не відкриє бота
+  createdAt    DateTime       @default(now()) @db.Timestamptz(3)
+  identities   AuthIdentity[]
+  memberships  Membership[]
+  sessions     Session[]
+}
+
+// Вхід через initData видає сесію. Той самий механізм підійде мобільному додатку.
+model Session {
+  id        String   @id @default(uuid()) @db.Uuid
+  userId    String   @db.Uuid
+  tokenHash String   @unique // сам токен у БД не зберігаємо
+  expiresAt DateTime @db.Timestamptz(3)
+  createdAt DateTime @default(now()) @db.Timestamptz(3)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+enum AuthProvider {
+  TELEGRAM
+  APPLE
+  GOOGLE
+  EMAIL
+}
+
+// Спосіб входу окремо від людини: у мобільному додатку
+// той самий User просто отримає ще один запис.
+model AuthIdentity {
+  id             String       @id @default(uuid()) @db.Uuid
+  userId         String       @db.Uuid
+  provider       AuthProvider
+  providerUserId String // Telegram id зберігаємо рядком
+  createdAt      DateTime     @default(now()) @db.Timestamptz(3)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@index([userId])
+}
+
+// ---------- Простір ----------
+
+model Space {
+  id              String           @id @default(uuid()) @db.Uuid
+  name            String
+  timezone        String           @default("Europe/Kyiv") // усі «сьогодні», терміни й черги рахуємо в ній
+  statsEnabled    Boolean          @default(true)
+  deletedAt       DateTime?        @db.Timestamptz(3) // вийшов останній мешканець
+  createdAt       DateTime         @default(now()) @db.Timestamptz(3)
+  members         Membership[]
+  invites         Invite[]
+  tasks           Task[]
+  products        Product[]
+  shoppingItems   ShoppingItem[]
+  wishes          Wish[]
+  events          Event[]
+  pantry          PantryItem[]
+  recipes         Recipe[]
+  mealWishes      MealWish[]
+  mealPlans       MealPlan[]
+  wheelSpins      WheelSpin[]
+  receipts        Receipt[]
+  productAliases  ProductAlias[]
+  productBarcodes ProductBarcode[]
+  taskSeries      TaskSeries[]
+  shelfLives      ShelfLife[]
+}
+
+// Клітинка мешканця. Шість клітинок = не більше шести мешканців.
+enum Plaid {
+  RED
+  BLUE
+  GREEN
+  AMBER
+  TEAL
+  PLUM
+}
+
+enum MemberRole {
+  OWNER
+  ADULT
+  CHILD
+}
+
+model Membership {
+  id       String     @id @default(uuid()) @db.Uuid
+  spaceId  String     @db.Uuid
+  userId   String     @db.Uuid
+  role     MemberRole @default(ADULT)
+  plaid    Plaid? // null лише в тих, хто вийшов: клітинка звільняється
+  joinedAt DateTime   @default(now()) @db.Timestamptz(3)
+  leftAt   DateTime?  @db.Timestamptz(3) // не видаляємо, щоб не втратити історію
+
+  digestAt       String? @default("20:30") // вечірнє зведення за часом халабуди, null = вимкнено
+  askMeals       Boolean @default(true) // «Що їсти завтра» в тому ж зведенні
+  notifyRequests Boolean @default(true)
+  quietFrom      String? @default("22:00") // null = тихих годин немає
+  quietTo        String? @default("08:00")
+
+  space Space @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  user  User  @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  invites       Invite[]
+  createdTasks  Task[]             @relation("TaskCreator")
+  assignedTasks Task[]             @relation("TaskAssignee")
+  addedItems    ShoppingItem[]     @relation("ItemAddedBy")
+  boughtItems   ShoppingItem[]     @relation("ItemBoughtBy")
+  wishes        Wish[]
+  reservations  WishReservation[]
+  notifications Notification[]
+  createdEvents Event[]
+  eventLinks    EventMember[]
+  mealWishes    MealWish[]
+  cooking       MealPlan[]
+  spinsStarted  WheelSpin[]        @relation("SpunBy")
+  spinsWon      WheelSpin[]        @relation("SpinWinner")
+  receipts      Receipt[]
+  swapAsks      Task[]             @relation("TaskSwapTo")
+  createdSeries TaskSeries[]
+  turns         TaskSeriesMember[]
+  calendarLinks CalendarLink[]
+  calendarFeeds CalendarFeed[]
+  botMessages   BotMessage[]
+
+  @@unique([spaceId, userId])
+  @@unique([spaceId, plaid])
+  @@unique([id, spaceId]) // ціль складених ключів: учасник завжди з того ж простору
+  @@index([userId])
+}
+
+model Invite {
+  id          String     @id @default(uuid()) @db.Uuid
+  spaceId     String     @db.Uuid
+  createdById String     @db.Uuid
+  tokenHash   String     @unique // сам токен у БД не зберігаємо
+  role        MemberRole @default(ADULT)
+  expiresAt   DateTime   @db.Timestamptz(3)
+  usedAt      DateTime?  @db.Timestamptz(3)
+
+  space     Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy Membership @relation(fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@index([spaceId])
+}
+
+// ---------- Справи та просьби ----------
+
+enum TaskStatus {
+  OPEN // спільна справа без виконавця
+  REQUESTED // просьба чекає відповіді
+  COUNTERED // виконавець пропонує інші умови
+  ACCEPTED // у списку справ виконавця
+  DECLINED
+  SUBMITTED // виконавець каже "готово", автор ще не підтвердив
+  DONE
+  CANCELLED
+}
+
+// Просьба = createdById не збігається з assigneeId.
+// Власна справа одразу ACCEPTED і закривається без підтвердження.
+model Task {
+  id            String     @id @default(uuid()) @db.Uuid
+  spaceId       String     @db.Uuid
+  createdById   String     @db.Uuid
+  assigneeId    String?    @db.Uuid
+  title         String
+  note          String?
+  status        TaskStatus @default(OPEN)
+  reward        String? // довільний текст: "100 грн", "цьом"
+  rewardGivenAt DateTime?  @db.Timestamptz(3) // DONE і null = нагороду ще винні
+  counterReward String? // умови виконавця для COUNTERED: інша нагорода
+  counterDue    DateTime? @db.Date // або інший день; порожнє = цю умову не міняємо
+  dueAt         DateTime?  @db.Timestamptz(3)
+  remindAt      DateTime?  @db.Timestamptz(3)
+  completedAt   DateTime?  @db.Timestamptz(3)
+  createdAt     DateTime   @default(now()) @db.Timestamptz(3)
+  updatedAt     DateTime   @updatedAt @db.Timestamptz(3)
+
+  space     Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy Membership  @relation("TaskCreator", fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  assignee  Membership? @relation("TaskAssignee", fields: [assigneeId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  recipeId  String?     @db.Uuid // просьба "приготуй"
+  recipe    Recipe?     @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Restrict)
+
+  // Справа з черги: у серії завжди рівно одна відкрита справа (див. constraints.sql).
+  seriesId String?     @db.Uuid
+  series   TaskSeries? @relation(fields: [seriesId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  dueDate  DateTime?   @db.Date // день у часовому поясі халабуди; dueAt лише коли є година
+  swapToId String?     @db.Uuid // просимо помінятись днем, чекаємо відповіді
+  swapTo   Membership? @relation("TaskSwapTo", fields: [swapToId, spaceId], references: [id, spaceId], onDelete: Restrict)
+
+  @@index([spaceId, status])
+  @@index([assigneeId, status])
+  @@index([seriesId, completedAt])
+}
+
+enum RepeatFreq {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+// Повторювана справа, за бажанням по черзі. Правила черги: PLAN.md, розділ 4.2.
+model TaskSeries {
+  id          String     @id @default(uuid()) @db.Uuid
+  spaceId     String     @db.Uuid
+  createdById String     @db.Uuid
+  title       String
+  note        String?
+  reward      String?
+  freq        RepeatFreq
+  weekdays    Int[]      @default([]) // 1 = понеділок … 7 = неділя, лише для WEEKLY
+  monthDay    Int? // лише для MONTHLY; 31 у короткому місяці = останній день
+  startDate   DateTime   @db.Date
+  cursor      Int        @default(0) // позиція того, чия черга зараз за розкладом
+  swapGiverId String?    @db.Uuid // хто віддав свій день
+  swapTakerId String?    @db.Uuid // хто його взяв: найближчий хід цієї людини зробить giver
+  archivedAt  DateTime?  @db.Timestamptz(3)
+  createdAt   DateTime   @default(now()) @db.Timestamptz(3)
+
+  space     Space              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy Membership         @relation(fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  members   TaskSeriesMember[]
+  tasks     Task[]
+
+  @@unique([id, spaceId])
+  @@index([spaceId, archivedAt])
+}
+
+// Один запис = без черги, кілька = черга в порядку position.
+model TaskSeriesMember {
+  seriesId     String     @db.Uuid
+  spaceId      String     @db.Uuid
+  membershipId String     @db.Uuid
+  position     Int
+  acceptedAt   DateTime?  @db.Timestamptz(3) // погоджуються один раз; без згоди чергу пропускаємо
+  series       TaskSeries @relation(fields: [seriesId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([seriesId, membershipId])
+  @@unique([seriesId, position])
+}
+
+// ---------- Покупки ----------
+
+enum Place {
+  FRIDGE
+  SHELF
+  FREEZER
+}
+
+// Від типу залежать термін, полиця й те, чи йде продукт у запаси. Стартові терміни: PLAN.md, розділ 4.4.
+enum ProductKind {
+  MEAT
+  FISH
+  COOKED
+  BREAD
+  DAIRY
+  PRODUCE
+  HARD_CHEESE
+  EGGS
+  STABLE // крупи, сіль, мед: термін не стежимо
+  OTHER // невідоме: термін не вигадуємо
+  NOT_FOOD // порошок, пакети: не потрапляє в запаси
+}
+
+// Лише змінені людьми терміни. Немає запису = стартове значення з коду.
+model ShelfLife {
+  spaceId String      @db.Uuid
+  kind    ProductKind
+  days    Int
+  space   Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+
+  @@id([spaceId, kind])
+}
+
+// Спільний довідник простору. На нього посилаються покупки, запаси й рецепти.
+model Product {
+  id             String             @id @default(uuid()) @db.Uuid
+  spaceId        String             @db.Uuid
+  name           String
+  normalizedName String // нижній регістр, без зайвих пробілів
+  space          Space              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  shoppingItems  ShoppingItem[]
+  isStaple       Boolean            @default(false) // сіль, олія: не рахуємо як "бракує"
+  pantry         PantryItem?
+  ingredients    RecipeIngredient[]
+  kind           ProductKind        @default(OTHER)
+  place          Place? // де зазвичай лежить
+  picture        String? // ключ картинки з assets/food
+  aliases        ProductAlias[]
+  receiptLines   ReceiptLine[]
+  barcodes       ProductBarcode[]
+
+  @@unique([spaceId, normalizedName])
+  @@unique([id, spaceId])
+}
+
+enum ItemPriority {
+  NEED // треба
+  WANT // хочеться
+}
+
+model ShoppingItem {
+  id         String       @id @default(uuid()) @db.Uuid
+  spaceId    String       @db.Uuid
+  productId  String       @db.Uuid
+  addedById  String       @db.Uuid
+  boughtById String?      @db.Uuid
+  amount     Decimal?     @db.Decimal(10, 2)
+  unit       String? // "пачка", "шт", "кг", "л", "банка"
+  details    String? // "72%, по 400 г"
+  brand      String?
+  recipeId   String?      @db.Uuid // звідки «до пасти»
+  priority   ItemPriority @default(NEED)
+  boughtAt   DateTime?    @db.Timestamptz(3) // null = ще не куплено
+  pantryBefore Json? // стан запасів до покупки, щоб «Повернути» відновило саме його
+  createdAt  DateTime     @default(now()) @db.Timestamptz(3)
+
+  space    Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  product  Product     @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  addedBy  Membership  @relation("ItemAddedBy", fields: [addedById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  boughtBy Membership? @relation("ItemBoughtBy", fields: [boughtById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  recipe   Recipe?     @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Restrict)
+
+  @@index([spaceId, boughtAt])
+}
+
+// ---------- Вішліст ----------
+
+model Wish {
+  id          String           @id @default(uuid()) @db.Uuid
+  spaceId     String           @db.Uuid
+  ownerId     String           @db.Uuid
+  title       String
+  url         String?
+  imageKey    String? // власна копія фото, а не посилання на чужий сайт
+  priceNote   String?
+  note        String?
+  receivedAt  DateTime?        @db.Timestamptz(3)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  space       Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  owner       Membership       @relation(fields: [ownerId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  // Ніколи не віддавати в API, якщо запит робить власник бажання.
+  reservation WishReservation?
+
+  @@unique([id, spaceId])
+  @@index([spaceId, ownerId])
+}
+
+// Окрема таблиця, щоб бронювання не витекло разом зі звичайним запитом Wish.
+model WishReservation {
+  wishId       String     @id @db.Uuid
+  spaceId      String     @db.Uuid
+  reservedById String     @db.Uuid
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  wish         Wish       @relation(fields: [wishId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  reservedBy   Membership @relation(fields: [reservedById, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@unique([wishId, spaceId])
+}
+
+// ---------- Календар ----------
+
+enum EventVisibility {
+  FULL
+  BUSY // сюрприз: не учасникам API віддає лише "зайнято"
+}
+
+// Повтор зберігаємо правилом, а не копіями подій.
+// Повтори рахуємо в timezone, інакше перехід на літній час зсуне їх на годину.
+model Event {
+  id          String           @id @default(uuid()) @db.Uuid
+  spaceId     String           @db.Uuid
+  createdById String           @db.Uuid
+  title       String
+  place       String?
+  startsAt    DateTime         @db.Timestamptz(3)
+  endsAt      DateTime         @db.Timestamptz(3)
+  allDay      Boolean          @default(false)
+  timezone    String           @default("Europe/Kyiv")
+  rrule       String? // напр. "FREQ=WEEKLY;BYDAY=TU"
+  repeatUntil DateTime?        @db.Timestamptz(3)
+  visibility  EventVisibility  @default(FULL)
+  createdAt   DateTime         @default(now()) @db.Timestamptz(3)
+  space       Space            @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  createdBy   Membership       @relation(fields: [createdById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  members     EventMember[]
+  exceptions  EventException[]
+
+  @@unique([id, spaceId])
+  @@index([spaceId, startsAt])
+}
+
+// Один запис на людину: іде, отримує нагадування або і те, і те.
+model EventMember {
+  eventId      String     @db.Uuid
+  spaceId      String     @db.Uuid
+  membershipId String     @db.Uuid
+  attends      Boolean    @default(true)
+  remind       Boolean    @default(false)
+  event        Event      @relation(fields: [eventId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([eventId, membershipId])
+  @@index([membershipId])
+}
+
+// Скасований або перенесений один повтор із серії.
+model EventException {
+  eventId       String    @db.Uuid
+  originalStart DateTime  @db.Timestamptz(3)
+  cancelled     Boolean   @default(false)
+  newStartsAt   DateTime? @db.Timestamptz(3)
+  newEndsAt     DateTime? @db.Timestamptz(3)
+  event         Event     @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@id([eventId, originalStart])
+}
+
+// ---------- Кухня ----------
+
+enum StockLevel {
+  HAVE
+  LOW
+  OUT
+}
+
+// Без грамів. Куплене в ShoppingItem у тій самій транзакції ставить HAVE.
+model PantryItem {
+  productId  String     @id @db.Uuid
+  spaceId    String     @db.Uuid
+  level      StockLevel @default(HAVE)
+  place      Place
+  acquiredAt DateTime   @db.Date // від цього дня рахуємо термін
+  eatDays    Int? // свій термін саме для цього продукту, 0 = не стежити
+  note       String?
+  updatedAt  DateTime   @updatedAt @db.Timestamptz(3)
+  space      Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  product    Product    @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@unique([productId, spaceId])
+  @@index([spaceId, level])
+}
+
+model Recipe {
+  id          String             @id @default(uuid()) @db.Uuid
+  spaceId     String             @db.Uuid
+  title       String
+  steps       String?
+  sourceUrl   String?
+  minutes     Int?
+  servings    Int?
+  archivedAt  DateTime?          @db.Timestamptz(3) // ховаємо, а не видаляємо
+  createdAt   DateTime           @default(now()) @db.Timestamptz(3)
+  space       Space              @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  ingredients RecipeIngredient[]
+  mealWishes  MealWish[]
+  tasks       Task[]
+  origin      String? // чий рецепт: "бабусин"
+  coverKey    String?
+  photoKeys   String[]           @default([]) // фото зі старого зошита
+  mealPlans   MealPlan[]
+  shopping    ShoppingItem[]
+
+  @@unique([id, spaceId])
+  @@index([spaceId])
+}
+
+model RecipeIngredient {
+  recipeId  String   @db.Uuid
+  productId String   @db.Uuid
+  spaceId   String   @db.Uuid
+  amount    Decimal? @db.Decimal(10, 2) // на servings порцій; null = «за смаком»
+  unit      String?
+  optional  Boolean  @default(false)
+  recipe    Recipe   @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  product   Product  @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([recipeId, productId])
+  @@index([productId])
+}
+
+enum Meal {
+  BREAKFAST
+  LUNCH
+  DINNER
+}
+
+// Один вибір людини на прийом їжі: рецепт або довільний текст.
+model MealWish {
+  id           String     @id @default(uuid()) @db.Uuid
+  spaceId      String     @db.Uuid
+  membershipId String     @db.Uuid
+  date         DateTime   @db.Date
+  meal         Meal
+  recipeId     String?    @db.Uuid
+  text         String?
+  space        Space      @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  membership   Membership @relation(fields: [membershipId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  recipe       Recipe?    @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@unique([membershipId, date, meal])
+  @@index([spaceId, date])
+}
+
+enum PlanKind {
+  RECIPE
+  TEXT // страви немає в рецептах
+  ORDER // замовляємо
+  LEFTOVERS
+  ASK // спитати всіх напередодні
+}
+
+enum CookChoice {
+  VOLUNTEER
+  REQUEST // через просьбу, можливо з нагородою
+  WHEEL
+}
+
+// Що готуємо і хто готує. Один запис на прийом їжі.
+model MealPlan {
+  id       String      @id @default(uuid()) @db.Uuid
+  spaceId  String      @db.Uuid
+  date     DateTime    @db.Date
+  meal     Meal
+  recipeId String?     @db.Uuid
+  kind     PlanKind    @default(RECIPE)
+  text     String?
+  servings Int?
+  cookedAt DateTime?   @db.Timestamptz(3) // «Приготували»: від цього рахуємо статистику
+  cookId   String?     @db.Uuid
+  chosenBy CookChoice?
+  space    Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  recipe   Recipe?     @relation(fields: [recipeId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  cook     Membership? @relation(fields: [cookId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@unique([spaceId, date, meal])
+}
+
+// Переможця обирає сервер (crypto.randomInt), клієнт лише показує анімацію.
+// attempt у ключі: два одночасні натискання не дадуть двох різних результатів.
+model WheelSpin {
+  id             String      @id @default(uuid()) @db.Uuid
+  spaceId        String      @db.Uuid
+  date           DateTime    @db.Date
+  meal           Meal
+  attempt        Int         @default(1)
+  spunById       String      @db.Uuid
+  participantIds String[]    @db.Uuid
+  includeOrderIn Boolean     @default(false)
+  winnerId       String?     @db.Uuid // null = випало "замовляємо"
+  createdAt      DateTime    @default(now()) @db.Timestamptz(3)
+  space          Space       @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  spunBy         Membership  @relation("SpunBy", fields: [spunById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  winner         Membership? @relation("SpinWinner", fields: [winnerId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@unique([spaceId, date, meal, attempt])
+}
+
+// ---------- Чеки ----------
+
+enum ReceiptSource {
+  PDF // із застосунку магазину, текст читаємо без розпізнавання
+  PHOTO
+}
+
+enum ReceiptStatus {
+  READING
+  REVIEW // чекає підтвердження людиною
+  APPLIED
+  FAILED
+}
+
+// Фото чи PDF не зберігаємо: після зчитування видаляємо.
+// До APPLIED чек бачить лише uploadedBy. Відхилені рядки видаляємо.
+// APPLIED ставимо в одній транзакції із запасами й покупками.
+model Receipt {
+  id           String        @id @default(uuid()) @db.Uuid
+  spaceId      String        @db.Uuid
+  uploadedById String        @db.Uuid
+  status       ReceiptStatus @default(READING)
+  fiscalKey    String? // "ФН каси/номер чека", збігається з fn і id у QR-коді
+  purchasedAt  DateTime?     @db.Timestamptz(3)
+  createdAt    DateTime      @default(now()) @db.Timestamptz(3)
+  space        Space         @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  uploadedBy   Membership    @relation(fields: [uploadedById, spaceId], references: [id, spaceId], onDelete: Cascade)
+  lines        ReceiptLine[]
+  source       ReceiptSource
+  sellerId     String? // ПН продавця
+
+  @@unique([id, spaceId])
+  @@unique([spaceId, fiscalKey])
+}
+
+model ReceiptLine {
+  id        String   @id @default(uuid()) @db.Uuid
+  receiptId String   @db.Uuid
+  spaceId   String   @db.Uuid
+  position  Int
+  rawText   String // як надруковано: "СИР К/М 9% 350Г"
+  quantity  String?
+  productId String?  @db.Uuid // null = не впізнали, питаємо людину
+  skipped   Boolean  @default(false)
+  receipt   Receipt  @relation(fields: [receiptId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  product   Product? @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+  barcode   String?
+
+  @@unique([receiptId, position])
+}
+
+// Памʼять халабуди: як магазин називає продукт -> що це насправді.
+// Спершу шукаємо тут, і лише невідоме віддаємо на розпізнавання.
+model ProductAlias {
+  spaceId       String  @db.Uuid
+  normalizedRaw String
+  productId     String  @db.Uuid
+  space         Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  product       Product @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([spaceId, normalizedRaw])
+}
+
+// Штрихкод точніший за назву, тому шукаємо спершу за ним.
+// Коди, що починаються з 2, магазин присвоює сам: для них sellerId обовʼязковий,
+// для решти sellerId = "".
+model ProductBarcode {
+  spaceId   String  @db.Uuid
+  barcode   String
+  sellerId  String  @default("")
+  productId String  @db.Uuid
+  space     Space   @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  product   Product @relation(fields: [productId, spaceId], references: [id, spaceId], onDelete: Cascade)
+
+  @@id([spaceId, barcode, sellerId])
+}
+
+// ---------- Чат із ботом ----------
+
+// Telegram може прислати те саме повідомлення двічі, тому ключ за chatId + messageId.
+// Текст не зберігаємо: лише що з нього вийшло, щоб спрацювало «Повернути».
+model BotMessage {
+  id           String     @id @default(uuid()) @db.Uuid
+  membershipId String     @db.Uuid
+  chatId       String
+  messageId    Int
+  resultType   String? // SHOPPING, TASK, EVENT, ASKED
+  resultIds    String[]   @default([]) @db.Uuid
+  undoneAt     DateTime?  @db.Timestamptz(3)
+  createdAt    DateTime   @default(now()) @db.Timestamptz(3)
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([chatId, messageId])
+}
+
+// ---------- Звʼязок із календарями ----------
+
+enum CalendarSource {
+  GOOGLE
+  ICS // Apple, Outlook чи інший за посиланням
+}
+
+enum ShareMode {
+  TITLES
+  BUSY // інші бачать лише «зайнято», назви в БД не зберігаємо взагалі
+}
+
+// З телефона в халабуду.
+model CalendarLink {
+  id           String          @id @default(uuid()) @db.Uuid
+  membershipId String          @db.Uuid
+  source       CalendarSource
+  label        String // «Робочий»
+  secret       String // refresh token або адреса ICS, зашифровані AES-256-GCM
+  calendarId   String? // для Google
+  shareMode    ShareMode       @default(BUSY)
+  syncToken    String?
+  syncedAt     DateTime?       @db.Timestamptz(3)
+  brokenAt     DateTime?       @db.Timestamptz(3) // доступ відкликано: просимо підʼєднати знову
+  membership   Membership      @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+  events       ExternalEvent[]
+
+  @@index([membershipId])
+}
+
+model ExternalEvent {
+  linkId   String       @db.Uuid
+  uid      String
+  startsAt DateTime     @db.Timestamptz(3)
+  endsAt   DateTime     @db.Timestamptz(3)
+  allDay   Boolean      @default(false)
+  title    String? // null у режимі BUSY
+  link     CalendarLink @relation(fields: [linkId], references: [id], onDelete: Cascade)
+
+  @@id([linkId, uid, startsAt])
+  @@index([linkId, startsAt])
+}
+
+// З халабуди в телефон.
+model CalendarFeed {
+  id               String         @id @default(uuid()) @db.Uuid
+  membershipId     String         @db.Uuid
+  target           CalendarSource
+  onlyMine         Boolean        @default(false)
+  tokenHash        String?        @unique // для ICS: посилання можна відкликати
+  secret           String? // для GOOGLE: refresh token, зашифрований
+  googleCalendarId String? // окремий календар «Халабуда»
+  brokenAt         DateTime?      @db.Timestamptz(3)
+  createdAt        DateTime       @default(now()) @db.Timestamptz(3)
+  membership       Membership     @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipId, target])
+}
+
+// ---------- Сповіщення ----------
+
+// Черга в БД. Cron бере записи з sendAt <= now() і sentAt = null.
+// Канал доставки обирає код: зараз бот, пізніше push.
+model Notification {
+  id           String     @id @default(uuid()) @db.Uuid
+  membershipId String     @db.Uuid
+  type         String
+  payload      Json
+  dedupeKey    String     @unique // захист від повторного надсилання
+  sendAt       DateTime   @db.Timestamptz(3)
+  sentAt       DateTime?  @db.Timestamptz(3)
+  attempts     Int        @default(0)
+  lastError    String?
+  membership   Membership @relation(fields: [membershipId], references: [id], onDelete: Cascade)
+
+  @@index([sentAt, sendAt])
+}

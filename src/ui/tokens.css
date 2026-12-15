@@ -1,0 +1,109 @@
+/* Токени макетів «Халабуда». У компонентах лише ці змінні, без hex.
+   ground фон, surface картка, fill контрол, ink текст і головна кнопка, inv текст на ink,
+   muted другорядний текст, faint пунктири та іконки (не для тексту), gold нагорода,
+   have «усе є», miss «бракує», off вимкнений перемикач, lampa і lampb сила світла на «Дім». */
+:root {
+  --ground: #F2F2F6;
+  --surface: #FFFFFF;
+  --fill: #E7E6ED;
+  --ink: #1F1C2B;
+  --muted: #63606F;
+  --faint: #8C8998;
+  --line: #E4E3EA;
+  --inv: #FFFFFF;
+  --gold: #FFCF40;
+  --goldink: #3A2A00;
+  --have: #0E7350;
+  --havebg: #DDF2E8;
+  --miss: #A8430A;
+  --missbg: #FFE8D8;
+  --danger: #B3261E;
+  --toggle: #1B9A63;
+  --bar: #FFFFFF;
+  --toast: #1F1C2B;
+  --tabsel: #E7E6ED;
+  --segsel: #FFFFFF;
+  --chip: #FFFFFF;
+  --tag: #FFFFFF;
+  --off: #8C8998;
+  --avoff: 0.35;
+  --lampa: 0.85;
+  --lampb: 0.36;
+  --plaid-red: #CC2F45; --plaid-red-band: #8E1B2D; --plaid-red-thread: #FFE3DC;
+  --plaid-blue: #2E62C9; --plaid-blue-band: #1B3F8B; --plaid-blue-thread: #DCE8FF;
+  --plaid-green: #1A835C; --plaid-green-band: #125E43; --plaid-green-thread: #FFF0B8;
+  --plaid-amber: #E0912B; --plaid-amber-band: #A9630F; --plaid-amber-thread: #FFF3D6;
+  --plaid-teal: #16808C; --plaid-teal-band: #0C525A; --plaid-teal-thread: #D9F6F2;
+  --plaid-plum: #8A3F8F; --plaid-plum-band: #5A2460; --plaid-plum-thread: #F8DDF5;
+}
+[data-theme="dark"] {
+  --ground: #0E0D13;
+  --surface: #1D1B25;
+  --fill: #2A2734;
+  --ink: #F3F1F7;
+  --muted: #A9A5B6;
+  --faint: #837F91;
+  --line: #2E2B38;
+  --inv: #1A1723;
+  --gold: #F6C544;
+  --goldink: #332500;
+  --have: #74D9AF;
+  --havebg: #123529;
+  --miss: #FFB68C;
+  --missbg: #3D2211;
+  --danger: #FF9B92;
+  --toggle: #2FB57C;
+  --bar: #262330;
+  --toast: #3A3647;
+  --tabsel: #3D394A;
+  --segsel: #4A4658;
+  --chip: #1D1B25;
+  --tag: #F3F1F7;
+  --off: #4D495B;
+  --avoff: 0.5;
+  --lampa: 0.62;
+  --lampb: 0.24;
+  --plaid-red: #B82A3E; --plaid-red-band: #741625; --plaid-red-thread: #DBC3BD;
+  --plaid-blue: #2958B5; --plaid-blue-band: #163472; --plaid-blue-thread: #BDC8DB;
+  --plaid-green: #177653; --plaid-green-band: #0F4D37; --plaid-green-thread: #DBCE9E;
+  --plaid-amber: #CA8227; --plaid-amber-band: #8B510C; --plaid-amber-thread: #DBD1B8;
+  --plaid-teal: #14737E; --plaid-teal-band: #0A434A; --plaid-teal-thread: #BBD4D0;
+  --plaid-plum: #7C3981; --plaid-plum-band: #4A1E4F; --plaid-plum-thread: #D5BED3;
+}
+/* Темна тема показує глибину світлотою: нижній аркуш на рівень світліший за екран. */
+[data-theme="dark"] .sheet {
+  --ground: #1A1822;
+  --surface: #272431;
+  --fill: #3B3748;
+  --line: #3B3747;
+  --faint: #8F8B9D;
+  --chip: #272431;
+  --havebg: #17412F;
+  --missbg: #4A2A16;
+}
+
+@font-face { font-family: "Fixel"; src: url("/fonts/Fixel.woff2") format("woff2"); font-weight: 400 800; font-display: swap; }
+
+/* Клітинка: --p основа, --b смуга, --t нитка, --s масштаб (аватарка 0.45, клаптик 1). */
+.plaid {
+  --s: 1;
+  background:
+    repeating-linear-gradient(90deg, color-mix(in srgb, var(--b) 60%, transparent) 0 calc(7px * var(--s)), transparent calc(7px * var(--s)) calc(13px * var(--s)), color-mix(in srgb, var(--t) 67%, transparent) calc(13px * var(--s)) calc(14.4px * var(--s)), transparent calc(14.4px * var(--s)) calc(20px * var(--s))),
+    repeating-linear-gradient(0deg, color-mix(in srgb, var(--b) 60%, transparent) 0 calc(7px * var(--s)), transparent calc(7px * var(--s)) calc(13px * var(--s)), color-mix(in srgb, var(--t) 67%, transparent) calc(13px * var(--s)) calc(14.4px * var(--s)), transparent calc(14.4px * var(--s)) calc(20px * var(--s))),
+    var(--p);
+}
+.plaid-red { --p: var(--plaid-red); --b: var(--plaid-red-band); --t: var(--plaid-red-thread); }
+.plaid-blue { --p: var(--plaid-blue); --b: var(--plaid-blue-band); --t: var(--plaid-blue-thread); }
+.plaid-green { --p: var(--plaid-green); --b: var(--plaid-green-band); --t: var(--plaid-green-thread); }
+.plaid-amber { --p: var(--plaid-amber); --b: var(--plaid-amber-band); --t: var(--plaid-amber-thread); }
+.plaid-teal { --p: var(--plaid-teal); --b: var(--plaid-teal-band); --t: var(--plaid-teal-thread); }
+.plaid-plum { --p: var(--plaid-plum); --b: var(--plaid-plum-band); --t: var(--plaid-plum-thread); }
+
+/* Шкала тексту: насиченість, розмір/рядок */
+.t-large { font: 750 34px/40px Fixel, sans-serif; letter-spacing: -0.02em; }
+.t-1 { font: 750 28px/34px Fixel, sans-serif; letter-spacing: -0.015em; }
+.t-2 { font: 700 22px/28px Fixel, sans-serif; letter-spacing: -0.01em; }
+.t-head { font: 600 17px/22px Fixel, sans-serif; }
+.t-body { font: 400 17px/24px Fixel, sans-serif; }
+.t-sub { font: 400 15px/20px Fixel, sans-serif; color: var(--muted); }
+.t-foot { font: 400 13px/18px Fixel, sans-serif; color: var(--muted); }
