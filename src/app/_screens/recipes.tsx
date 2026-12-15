@@ -1,6 +1,6 @@
 "use client";
 
-import { CheckCircle, MagnifyingGlass } from "@phosphor-icons/react";
+import { CheckCircle, CookingPot, MagnifyingGlass } from "@phosphor-icons/react";
 import Link from "next/link";
 import { useState } from "react";
 import { normalizeName } from "@/domain/products/catalog";
@@ -72,8 +72,10 @@ export function RecipesPane({ spaceId }: { spaceId: string | undefined }) {
             <Skeleton className="h-[134px] rounded-[20px]" />
             <Skeleton className="h-[134px] rounded-[20px]" />
           </div>
+        ) : recipes.data.length === 0 ? (
+          <p className="t-sub m-0 p-6 text-center">Додай страву, яку готуєте найчастіше</p>
         ) : shown.length === 0 ? (
-          <p className="t-sub m-0 p-6 text-center">Такого рецепта ще немає. Додай його кнопкою «+» угорі.</p>
+          <p className="t-sub m-0 p-6 text-center">Такого рецепта ще немає</p>
         ) : (
           <ul className="m-0 grid list-none grid-cols-2 gap-x-3 gap-y-[22px] px-4 pt-1">
             {shown.map((r) => (
@@ -115,13 +117,12 @@ function RecipeTile({ recipe }: { recipe: RecipeCard }) {
   );
 }
 
-/** Обкладинка рецепта або каструля на сірому, поки фото немає. */
+/** Обкладинка рецепта; без фото — іконка на сірому, без картинок-заглушок (розділ 7 плану). */
 export function Cover({ src, className = "" }: { src: string | null; className?: string }) {
   if (!src) {
     return (
-      <span aria-hidden="true" className={`flex items-center justify-center bg-fill ${className}`}>
-        {/* eslint-disable-next-line @next/next/no-img-element -- статична картинка з public/pictures */}
-        <img src="/pictures/pan.webp" alt="" className="size-16" />
+      <span aria-hidden="true" className={`flex items-center justify-center bg-fill text-faint ${className}`}>
+        <CookingPot size={44} />
       </span>
     );
   }

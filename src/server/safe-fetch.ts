@@ -3,7 +3,7 @@ import http from "node:http";
 import https from "node:https";
 import { BlockList, isIP, type LookupFunction } from "node:net";
 
-// Сторінку рецепта вибирає людина, тож сервер не має дати нею зазирнути у внутрішню мережу.
+// Адресу (рецепт, згодом фото товару й ICS) вибирає людина, тож сервер не має дати нею зазирнути у внутрішню мережу.
 // Адресу перевіряємо в момент зʼєднання (lookup), а не до нього: так не обійти підміною DNS між перевіркою і запитом.
 
 const PRIVATE = new BlockList();
@@ -53,24 +53,26 @@ const safeLookup: LookupFunction = (hostname, options, callback) => {
   });
 };
 
-const TIMEOUT_MS = 8000;
+// Пʼять секунд на все разом, з перенаправленнями: тайм-аут сокета рахує лише тишу, і повільна сторінка тримала б запит без кінця.
+const TIMEOUT_MS = 5000;
 const REDIRECTS = 3;
 
 /** Тіло відповіді або null: не http(s), внутрішня адреса, завелике, не той тип, помилка мережі. */
-export async function fetchPublic(raw: string, { maxBytes, accept }: { maxBytes: number; accept: RegExp }): Promise<Buffer | null> {
+export async function safeFetch(raw: string, { maxBytes, accept }: { maxBytes: number; accept: RegExp }): Promise<Buffer | null> {
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
     return null;
   }
+  const signal = AbortSignal.timeout(TIMEOUT_MS);
   for (let hop = 0; hop <= REDIRECTS; hop++) {
     if (url.protocol !== "http:" && url.protocol !== "https:") return null;
     if (url.username || url.password) return null;
     if (url.port && url.port !== "80" && url.port !== "443") return null;
     if (isIP(url.hostname.replace(/^\[|\]$/g, "")) && !isPublicAddress(url.hostname.replace(/^\[|\]$/g, ""))) return null;
 
-    const result = await once(url, maxBytes, accept).catch(() => null);
+    const result = await once(url, maxBytes, accept, signal).catch(() => null);
     if (!result) return null;
     if ("redirect" in result) {
       try {
@@ -85,14 +87,14 @@ export async function fetchPublic(raw: string, { maxBytes, accept }: { maxBytes:
   return null;
 }
 
-function once(url: URL, maxBytes: number, accept: RegExp): Promise<{ body: Buffer } | { redirect: string } | null> {
+function once(url: URL, maxBytes: number, accept: RegExp, signal: AbortSignal): Promise<{ body: Buffer } | { redirect: string } | null> {
   const client = url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
     const req = client.get(
       url,
       {
         lookup: safeLookup,
-        timeout: TIMEOUT_MS,
+        signal,
         headers: { "User-Agent": "Mozilla/5.0 (compatible; recipe-reader)", Accept: "text/html,image/*;q=0.9,*/*;q=0.5" },
       },
       (res) => {
@@ -124,7 +126,6 @@ function once(url: URL, maxBytes: number, accept: RegExp): Promise<{ body: Buffe
         res.on("error", reject);
       },
     );
-    req.on("timeout", () => req.destroy(new Error("timeout")));
     req.on("error", reject);
   });
 }

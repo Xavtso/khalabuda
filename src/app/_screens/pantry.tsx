@@ -105,7 +105,7 @@ export function PantryPane({ spaceId }: { spaceId: string | undefined }) {
             )}
 
             {data.shelves.length === 0 && (
-              <p className="t-sub m-0 p-6 text-center">Запасів ще немає. Додай їх кнопкою «+» угорі.</p>
+              <p className="t-sub m-0 p-6 text-center">Поки порожньо. Купуй за списком, і воно зʼявиться саме</p>
             )}
 
             {data.shelves.map((shelf) => (
