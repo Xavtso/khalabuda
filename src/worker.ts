@@ -2,7 +2,9 @@ import { createBot } from "@/bot";
 import { telegramSender } from "@/bot/sender";
 import { enqueueEventReminders } from "@/domain/calendar";
 import { deliverDue, enqueueDigests } from "@/domain/notifications";
+import { syncPhoneCalendars } from "@/domain/phone-calendars";
 import { db } from "@/server/db";
+import { fetchIcs, sealer } from "@/server/ics-fetch";
 import { reportError } from "@/server/report";
 
 const token = process.env.BOT_TOKEN ?? "";
@@ -23,7 +25,7 @@ process.on("uncaughtException", crash);
 const bot = createBot(token, appUrl, db);
 const sender = telegramSender(bot.api, appUrl);
 
-// Розклад (розділ 2 плану): раз на хвилину зведення, нагадування про події й черга сповіщень.
+// Розклад (розділ 2 плану): раз на хвилину зведення, нагадування про події, черга сповіщень і календарі телефона.
 const TICK_MS = 60_000;
 let busy = false;
 async function tick() {
@@ -36,6 +38,8 @@ async function tick() {
     await enqueueEventReminders(db, now);
     const report = await deliverDue(db, now, sender);
     for (const failed of report.gaveUp) await reportError("сповіщення", new Error(`${failed.id}: ${failed.error}`));
+    // Календарі телефона: кожен не частіше ніж раз на 15 хв, функція сама вибирає, чия черга.
+    await syncPhoneCalendars(db, now, fetchIcs, sealer);
   } catch (error) {
     await reportError("розклад", error);
   } finally {

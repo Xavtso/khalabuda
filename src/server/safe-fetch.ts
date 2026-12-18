@@ -81,39 +81,62 @@ const REDIRECTS = 3;
  */
 export async function safeFetch(
   raw: string,
-  { maxBytes, accept, net = SYSTEM }: { maxBytes: number; accept: RegExp; net?: Network },
+  options: { maxBytes: number; accept: RegExp; net?: Network },
 ): Promise<{ body: Buffer; url: string } | null> {
+  const result = await fetchChecked(raw, options);
+  return "body" in result ? result : null;
+}
+
+// Сервер каже, що такої адреси більше немає або її закрили: повторювати марно.
+const GONE = new Set([401, 403, 404, 410]);
+
+/**
+ * Те саме, що safeFetch, але з причиною невдачі: «gone» — адресу закрили (календар відкликали),
+ * «failed» — усе інше, і завтра може вийти.
+ */
+export async function fetchChecked(
+  raw: string,
+  { maxBytes, accept, net = SYSTEM }: { maxBytes: number; accept: RegExp; net?: Network },
+): Promise<{ body: Buffer; url: string } | { failed: "gone" | "failed" }> {
+  const failed = { failed: "failed" } as const;
   let url: URL;
   try {
     url = new URL(raw);
   } catch {
-    return null;
+    return failed;
   }
   const signal = AbortSignal.timeout(TIMEOUT_MS);
   for (let hop = 0; hop <= REDIRECTS; hop++) {
-    if (url.protocol !== "http:" && url.protocol !== "https:") return null;
-    if (url.username || url.password) return null;
-    if (url.port && url.port !== "80" && url.port !== "443" && !net.ports.includes(url.port)) return null;
+    if (url.protocol !== "http:" && url.protocol !== "https:") return failed;
+    if (url.username || url.password) return failed;
+    if (url.port && url.port !== "80" && url.port !== "443" && !net.ports.includes(url.port)) return failed;
     const host = url.hostname.replace(/^\[|\]$/g, "");
     // Голу IP-адресу Node не пропускає через lookup, тож її перевіряємо тут.
-    if (isIP(host) && !reachable(net, host)) return null;
+    if (isIP(host) && !reachable(net, host)) return failed;
 
     const result = await once(url, maxBytes, accept, signal, net).catch(() => null);
-    if (!result) return null;
+    if (!result) return failed;
+    if ("status" in result) return { failed: GONE.has(result.status) ? "gone" : "failed" };
     if ("redirect" in result) {
       try {
         url = new URL(result.redirect, url);
       } catch {
-        return null;
+        return failed;
       }
       continue;
     }
     return { body: result.body, url: url.toString() };
   }
-  return null;
+  return failed;
 }
 
-function once(url: URL, maxBytes: number, accept: RegExp, signal: AbortSignal, net: Network): Promise<{ body: Buffer } | { redirect: string } | null> {
+function once(
+  url: URL,
+  maxBytes: number,
+  accept: RegExp,
+  signal: AbortSignal,
+  net: Network,
+): Promise<{ body: Buffer } | { redirect: string } | { status: number } | null> {
   const client = url.protocol === "https:" ? https : http;
   return new Promise((resolve, reject) => {
     const req = client.get(
@@ -129,7 +152,11 @@ function once(url: URL, maxBytes: number, accept: RegExp, signal: AbortSignal, n
           res.resume();
           return resolve({ redirect: res.headers.location });
         }
-        if (status !== 200 || !accept.test(res.headers["content-type"] ?? "")) {
+        if (status !== 200) {
+          res.resume();
+          return resolve({ status });
+        }
+        if (!accept.test(res.headers["content-type"] ?? "")) {
           res.resume();
           return resolve(null);
         }

@@ -84,6 +84,16 @@ export function monthStart(date: string, back = 0): string {
   return `${Math.floor(index / 12)}-${String((index % 12) + 1).padStart(2, "0")}-01`;
 }
 
+/** Чи знає Intl такий пояс: «Europe/Kyiv» так, «FLE Standard Time» ні. */
+export function isTimeZone(name: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en", { timeZone: name });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** Мить, коли в халабуді настає date о time. Переведення годинників враховано. */
 export function zonedInstant(date: string, time: string, timeZone: string): Date {
   const wanted = Date.parse(`${date}T${time}:00Z`);

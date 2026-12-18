@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRight, ChatCircleText, HourglassMedium } from "@phosphor-icons/react";
+import { CalendarBlank, CaretRight, ChatCircleText, HourglassMedium } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -96,7 +96,6 @@ export default function Settings() {
 
       <section className="flex flex-col gap-2.5">
         <SectionTitle>Звʼязки</SectionTitle>
-        {/* «Календарі» зʼявляться разом з етапом 12. */}
         <Card>
           {me.data?.bot && (
             <button
@@ -108,6 +107,10 @@ export default function Settings() {
               <ConnectionText title="Чат із ботом" subtitle="пересилай покупки, справи, події" />
             </button>
           )}
+          <Link href="/calendars?from=settings" className="flex min-h-[66px] items-center gap-3 px-4 text-[17px] leading-[22px] text-ink no-underline shadow-[0_1px_0_var(--line)]">
+            <CalendarBlank size={24} className="flex-none text-muted" aria-hidden="true" />
+            <ConnectionText title="Календарі" subtitle="Google, Apple, Outlook" />
+          </Link>
           <Link href="/kitchen/shelf-life?from=settings" className="flex min-h-[66px] items-center gap-3 px-4 text-[17px] leading-[22px] text-ink no-underline">
             <HourglassMedium size={24} className="flex-none text-muted" aria-hidden="true" />
             <ConnectionText title="Терміни продуктів" subtitle="за скільки днів нагадувати" />
