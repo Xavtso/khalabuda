@@ -9,6 +9,61 @@ const vars = (plaid: Plaid) => {
   return { p: `var(--plaid-${key})`, b: `var(--plaid-${key}-band)`, t: `var(--plaid-${key}-thread)` };
 };
 
+/** Клітинка людини як SVG-візерунок: для клаптиків канопи. */
+function PlaidPattern({ id, plaid, scale }: { id: string; plaid: Plaid; scale: number }) {
+  const c = vars(plaid);
+  return (
+    <pattern id={id} width="40" height="40" patternUnits="userSpaceOnUse" patternTransform={`scale(${scale})`}>
+      <rect width="40" height="40" style={{ fill: c.p }} />
+      <g style={{ fill: c.b }} fillOpacity="0.55">
+        <rect width="14" height="40" />
+        <rect width="40" height="14" />
+      </g>
+      <g style={{ fill: c.t }} fillOpacity="0.7">
+        <rect x="26" width="2.6" height="40" />
+        <rect y="26" width="40" height="2.6" />
+      </g>
+      <g style={{ fill: c.b }} fillOpacity="0.5">
+        <rect x="33" width="1.6" height="40" />
+        <rect y="33" width="40" height="1.6" />
+      </g>
+    </pattern>
+  );
+}
+
+const SHARE_W = 370;
+
+/**
+ * Канопа «Хто скільки зробив»: ширина клаптика — частка людини. Хто вийшов, сірий.
+ * Ніхто нічого не зробив — клаптики однакові, щоб картка не була порожньою.
+ */
+export function ShareCanopy({ people, label }: { people: { plaid: Plaid | null; total: number }[]; label: string }) {
+  const id = useId().replaceAll(":", "");
+  const sum = people.reduce((a, p) => a + p.total, 0);
+  const f = (n: number) => n.toFixed(1);
+  const panels: { plaid: Plaid | null; shape: string; seam: string }[] = [];
+  let x0 = 0;
+  for (const person of people) {
+    const width = sum ? (SHARE_W * person.total) / sum : SHARE_W / people.length;
+    if (!width) continue;
+    const x1 = x0 + width;
+    const mid = (x0 + x1) / 2;
+    panels.push({ plaid: person.plaid, shape: `M${f(x0)} 0H${f(x1)}V92Q${f(mid)} 124 ${f(x0)} 92Z`, seam: `M${f(x0)} 84Q${f(mid)} 116 ${f(x1)} 84` });
+    x0 = x1;
+  }
+  return (
+    <svg role="img" aria-label={label} width={SHARE_W} height="124" viewBox={`0 0 ${SHARE_W} 124`} className="block h-auto w-full">
+      <defs>
+        {panels.map(({ plaid }, i) => plaid && <PlaidPattern key={i} id={`${id}p${i}`} plaid={plaid} scale={0.8} />)}
+      </defs>
+      {panels.map(({ plaid, shape }, i) => (
+        <path key={i} d={shape} style={{ fill: plaid ? `url(#${id}p${i})` : "var(--fill)" }} />
+      ))}
+      <path d={panels.map((p) => p.seam).join("")} fill="none" style={{ stroke: "var(--white)" }} strokeOpacity="0.8" strokeWidth="1.6" strokeDasharray="7 6" />
+    </svg>
+  );
+}
+
 /**
  * Канопа над «Домом»: клаптик клітинки кожного мешканця, зшиті разом, і тепле світло під ними.
  * Сила світла задана токенами --lampa і --lampb, у темній темі вона тихіша.
@@ -44,26 +99,9 @@ export function Canopy({ plaids }: { plaids: Plaid[] }) {
         style={{ top: "var(--inset-top)", filter: "drop-shadow(0 5px 7px color-mix(in srgb, var(--shade) 22%, transparent))" }}
       >
         <defs>
-          {panels.map(({ plaid }, i) => {
-            const c = vars(plaid);
-            return (
-              <pattern key={i} id={`${id}p${i}`} width="40" height="40" patternUnits="userSpaceOnUse" patternTransform="scale(0.78)">
-                <rect width="40" height="40" style={{ fill: c.p }} />
-                <g style={{ fill: c.b }} fillOpacity="0.55">
-                  <rect width="14" height="40" />
-                  <rect width="40" height="14" />
-                </g>
-                <g style={{ fill: c.t }} fillOpacity="0.7">
-                  <rect x="26" width="2.6" height="40" />
-                  <rect y="26" width="40" height="2.6" />
-                </g>
-                <g style={{ fill: c.b }} fillOpacity="0.5">
-                  <rect x="33" width="1.6" height="40" />
-                  <rect y="33" width="40" height="1.6" />
-                </g>
-              </pattern>
-            );
-          })}
+          {panels.map(({ plaid }, i) => (
+            <PlaidPattern key={i} id={`${id}p${i}`} plaid={plaid} scale={0.78} />
+          ))}
           <linearGradient id={`${id}fold`} x1="0" x2="1">
             <stop offset="0" stopColor="black" stopOpacity="0.26" />
             <stop offset="0.22" stopColor="white" stopOpacity="0.1" />

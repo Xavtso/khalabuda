@@ -3,7 +3,9 @@ import { afterAll, beforeEach, describe, expect, it } from "vitest";
 import { calendarDays, createEvent, deleteEvent, eventView, updateEvent, type EventInput } from "@/domain/calendar";
 import type { Member } from "@/domain/members";
 import { digestText } from "@/domain/notifications";
+import { appleFeedText, setAppleFeed } from "@/domain/phone-calendars";
 import { eventFromSentence } from "@/domain/sentence";
+import { spaceStats } from "@/domain/stats";
 import { resetDb, testDb } from "../helpers/db";
 import { household, member, person } from "../helpers/people";
 
@@ -122,6 +124,8 @@ describe("T16. Сюрприз", () => {
       await eventView(testDb, now, viewer, id, null),
       await eventView(testDb, now, viewer, id, "2026-12-16T17:00:00.000Z"),
       await digestText(testDb, viewer.id, "2026-12-15"),
+      // Підписка Apple (етап 12): той самий календар у телефоні.
+      await appleFeedText(testDb, now, (await setAppleFeed(testDb, now, viewer, { on: true })).token!),
     ];
 
     const forOlya = JSON.stringify(await seen(olya));
@@ -129,7 +133,18 @@ describe("T16. Сюрприз", () => {
     // Час і «зайнято» Оля бачить: тест не пройде на порожніх відповідях.
     expect(forOlya).toContain("19:00–21:00 зайнято");
     expect(forOlya).toContain('"busy":true');
+    expect(forOlya).toContain("SUMMARY:Зайнято");
 
     expect(JSON.stringify(await seen(taras))).toContain("Вечеря на даху");
+
+    // Статистика: імена в ній бачать усі, тож видати сюрприз може лише +1 Тарасові в «спільних планах».
+    const plans = async (at: Date) => {
+      const stats = await spaceStats(testDb, at, olya, "week");
+      for (const secret of ["Вечеря", "даху", "Подолі"]) expect(JSON.stringify(stats)).not.toContain(secret);
+      return stats.people.find((p) => p.id === taras.id)?.counts.plans;
+    };
+    expect(await plans(now)).toBe(0);
+    // Вечеря минула: тепер можна.
+    expect(await plans(new Date("2026-12-16T22:00:00+02:00"))).toBe(1);
   });
 });

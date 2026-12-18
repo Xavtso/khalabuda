@@ -3,6 +3,7 @@ import type { Db } from "@/server/db";
 import { conflict, forbidden, invalid, isUniqueViolation, notFound } from "./errors";
 import { isUuid, listMembers } from "./members";
 import { notify } from "./notifications";
+import type { IcsItem } from "./calendars/ics-write";
 import type { EventRepeat } from "./sentence";
 import {
   DAY_MS,
@@ -90,6 +91,8 @@ export interface OpenView extends OccurrenceBase {
   surprise: boolean;
   /** Змінити й прибрати можуть автор і ті, хто йде. */
   mine: boolean;
+  /** Блок з календаря телефона: його не відкривають і не змінюють тут. */
+  external?: boolean;
 }
 
 export type OccurrenceView = BusyView | OpenView;
@@ -272,13 +275,83 @@ async function viewsBetween(db: Db | Tx, viewer: Viewer, fromDay: string, toDay:
   return events.flatMap((e) => occurrences(e, from, to).map((o) => view(o, viewer, order))).sort(byTime);
 }
 
+/** «Оля, робочий календар». */
+function phoneWho(name: string, label: string): string {
+  const what = label.trim().toLocaleLowerCase("uk");
+  return `${name}, ${what.includes("календар") ? what : `${what} календар`}`;
+}
+
+/**
+ * Зайнятість з календарів телефона тих, хто живе в халабуді. У режимі «зайнято» назви в базі немає взагалі,
+ * тож і показувати нічого, крім «Зайнято». Відкликаний календар не показуємо: його дані застаріли.
+ */
+async function externalViews(db: Db | Tx, viewer: Viewer, fromDay: string, toDay: string): Promise<OpenView[]> {
+  const zone = viewer.space.timezone;
+  const from = zonedInstant(fromDay, "00:00", zone);
+  const to = zonedInstant(shiftDate(toDay, 1), "00:00", zone);
+  const rows = await db.externalEvent.findMany({
+    where: {
+      startsAt: { gte: from, lt: to },
+      link: { brokenAt: null, membership: { spaceId: viewer.spaceId, leftAt: null } },
+    },
+    include: { link: { select: { id: true, label: true, membership: { select: { id: true, plaid: true, user: { select: { displayName: true } } } } } } },
+  });
+  return rows.map((row) => {
+    const person = row.link.membership;
+    return {
+      id: `${row.link.id}:${row.uid}`,
+      at: row.startsAt.toISOString(),
+      date: localDate(row.startsAt, zone),
+      start: row.allDay ? null : localTime(row.startsAt, zone),
+      end: row.allDay ? null : localTime(row.endsAt, zone),
+      allDay: row.allDay,
+      busy: false,
+      title: row.title ?? "Зайнято",
+      place: null,
+      who: phoneWho(person.user.displayName, row.link.label),
+      people: [{ id: person.id, name: person.user.displayName, plaid: person.plaid }],
+      repeats: false,
+      surprise: false,
+      mine: false,
+      external: true,
+    };
+  });
+}
+
+/**
+ * Події для календаря телефона: те саме, що людина бачить на екрані, кожен повтор окремо.
+ * Чужий сюрприз — лише «Зайнято» без місця (4.6). «Лише мої» — ті, куди людина йде.
+ */
+export async function phoneItems(db: Db, viewer: Viewer, fromDay: string, toDay: string, onlyMine: boolean): Promise<IcsItem[]> {
+  const zone = viewer.space.timezone;
+  const from = zonedInstant(fromDay, "00:00", zone);
+  const to = zonedInstant(shiftDate(toDay, 1), "00:00", zone);
+  const [events, members] = await Promise.all([eventsBetween(db, viewer.spaceId, from, to), listMembers(db, viewer.spaceId)]);
+  const order = members.map((m) => m.id);
+  return events.flatMap((event) => {
+    if (onlyMine && !event.members.some((m) => m.membershipId === viewer.id)) return [];
+    return occurrences(event, from, to).map((o) => {
+      const shown = view(o, viewer, order);
+      return {
+        uid: `${event.id}-${o.at.getTime()}@khalabuda`,
+        startsAt: o.startsAt,
+        endsAt: o.endsAt,
+        allDay: event.allDay ? { start: localDate(o.startsAt, zone), end: localDate(o.endsAt, zone) } : null,
+        title: shown.busy ? "Зайнято" : shown.title,
+        place: shown.busy ? null : shown.place,
+      };
+    });
+  });
+}
+
 /** Дні календаря: «тиждень» — сім днів від понеділка, «день» — один. */
 export async function calendarDays(db: Db, now: Date, viewer: Viewer, from: string | null, days: number) {
   const today = localDate(now, viewer.space.timezone);
   const first = from ?? today;
   if (!isDate(first) || !Number.isInteger(days) || days < 1 || days > DAYS_MAX) throw invalid();
   const last = shiftDate(first, days - 1);
-  const all = await viewsBetween(db, viewer, first, last);
+  const [own, phones] = await Promise.all([viewsBetween(db, viewer, first, last), externalViews(db, viewer, first, last)]);
+  const all = [...own, ...phones].sort(byTime);
   return {
     today,
     // Для підказки «О 20:30 бот нагадає…»: у кожного своя година зведення.

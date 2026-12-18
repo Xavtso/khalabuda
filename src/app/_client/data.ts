@@ -1,6 +1,6 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Plaid } from "@/ui/avatar";
 import { api, ApiError } from "./api";
 import type { ThemePreference } from "./theme";
@@ -15,7 +15,7 @@ export interface Me {
 }
 
 export interface SpaceView {
-  space: { id: string; name: string; timezone: string };
+  space: { id: string; name: string; timezone: string; statsEnabled: boolean };
   me: { id: string; role: Role; plaid: Plaid };
   members: { id: string; displayName: string; plaid: Plaid; role: Role; isMe: boolean }[];
   freePlaids: Plaid[];
@@ -147,6 +147,27 @@ export function useRewards(spaceId: string | undefined) {
   });
 }
 
+export type StatsPeriod = "week" | "month" | "half" | "year";
+export type StatsMetric = "shop" | "requests" | "cooking" | "plans";
+
+export interface StatsView {
+  period: StatsPeriod;
+  title: string;
+  total: number;
+  people: { id: string; name: string; plaid: Plaid | null; isMe: boolean; total: number; counts: Record<StatsMetric, number> }[];
+  prize: { text: string; times: number } | null;
+}
+
+export function useStats(spaceId: string | undefined, period: StatsPeriod, enabled = true) {
+  return useQuery({
+    queryKey: [spaceId, "stats", period],
+    queryFn: () => api<StatsView>(`/spaces/${spaceId}/stats?period=${period}`),
+    enabled: !!spaceId && enabled,
+    // Інший період показуємо поверх старих цифр, а не через порожню картку.
+    placeholderData: keepPreviousData,
+  });
+}
+
 export type TaskAction =
   | "take"
   | "accept"
@@ -262,9 +283,25 @@ export interface OpenOccurrence extends OccurrenceBase {
   repeats: boolean;
   surprise: boolean;
   mine: boolean;
+  /** Блок з календаря телефона: не відкривається. */
+  external?: boolean;
 }
 
 export type Occurrence = BusyOccurrence | OpenOccurrence;
+
+export interface PhoneCalendars {
+  links: { id: string; label: string; provider: string; shareMode: "TITLES" | "BUSY"; broken: boolean }[];
+  apple: boolean;
+  onlyMine: boolean;
+}
+
+export function usePhoneCalendars(spaceId: string | undefined) {
+  return useQuery({
+    queryKey: [spaceId, "calendars"],
+    queryFn: () => api<PhoneCalendars>(`/spaces/${spaceId}/calendars`),
+    enabled: !!spaceId,
+  });
+}
 
 export interface CalendarDays {
   today: string;

@@ -1,6 +1,6 @@
 "use client";
 
-import { CaretRight, ChatCircleText, HourglassMedium } from "@phosphor-icons/react";
+import { CalendarBlank, CaretRight, ChatCircleText, HourglassMedium } from "@phosphor-icons/react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -8,10 +8,11 @@ import { useCallback } from "react";
 import * as telegram from "@/telegram";
 import { Avatar, PLAIDS, PlaidSwatch, PLAID_NAMES, type Plaid } from "@/ui/avatar";
 import { Card, SectionTitle } from "@/ui/card";
+import { ToggleRow } from "@/ui/controls";
 import { Screen } from "@/ui/screen";
 import { Skeleton } from "@/ui/skeleton";
 import { api } from "../_client/api";
-import { useCurrentSpaceId, useMe, useSpace, type Me } from "../_client/data";
+import { useCurrentSpaceId, useMe, useSpace, type Me, type SpaceView } from "../_client/data";
 import type { ThemePreference } from "../_client/theme";
 
 export default function Settings() {
@@ -34,6 +35,14 @@ export default function Settings() {
       client.setQueryData<Me>(["me"], (old) => (old ? { ...old, user: { ...old.user, theme: next } } : old));
     },
     onSettled: () => client.invalidateQueries({ queryKey: ["me"] }),
+  });
+
+  const stats = useMutation({
+    mutationFn: (statsEnabled: boolean) => api(`/spaces/${spaceId}`, { method: "PATCH", body: JSON.stringify({ statsEnabled }) }),
+    onMutate: (statsEnabled) => {
+      client.setQueryData<SpaceView>([spaceId, "space"], (old) => (old ? { ...old, space: { ...old.space, statsEnabled } } : old));
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: [spaceId] }),
   });
 
   const leave = useMutation({
@@ -87,7 +96,6 @@ export default function Settings() {
 
       <section className="flex flex-col gap-2.5">
         <SectionTitle>Звʼязки</SectionTitle>
-        {/* «Календарі» зʼявляться разом з етапом 12. */}
         <Card>
           {me.data?.bot && (
             <button
@@ -99,6 +107,10 @@ export default function Settings() {
               <ConnectionText title="Чат із ботом" subtitle="пересилай покупки, справи, події" />
             </button>
           )}
+          <Link href="/calendars?from=settings" className="flex min-h-[66px] items-center gap-3 px-4 text-[17px] leading-[22px] text-ink no-underline shadow-[0_1px_0_var(--line)]">
+            <CalendarBlank size={24} className="flex-none text-muted" aria-hidden="true" />
+            <ConnectionText title="Календарі" subtitle="Google, Apple, Outlook" />
+          </Link>
           <Link href="/kitchen/shelf-life?from=settings" className="flex min-h-[66px] items-center gap-3 px-4 text-[17px] leading-[22px] text-ink no-underline">
             <HourglassMedium size={24} className="flex-none text-muted" aria-hidden="true" />
             <ConnectionText title="Терміни продуктів" subtitle="за скільки днів нагадувати" />
@@ -114,6 +126,16 @@ export default function Settings() {
             <span className="t-sub">{data?.members.length ?? ""}</span>
             <CaretRight size={18} weight="bold" className="text-faint" aria-hidden="true" />
           </Link>
+          {data && (
+            <div className="shadow-[0_1px_0_var(--line)]">
+              <ToggleRow
+                on={data.space.statsEnabled}
+                onChange={(on) => stats.mutate(on)}
+                title="Статистика"
+                subtitle="хто скільки зробив, бачать усі"
+              />
+            </div>
+          )}
           <button
             type="button"
             disabled={leave.isPending || !spaceId}

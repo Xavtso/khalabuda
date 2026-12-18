@@ -1,6 +1,7 @@
 "use client";
 
-import { BellRinging, Plus, Repeat } from "@phosphor-icons/react";
+import { BellRinging, Briefcase, CaretRight, LinkSimple, Plus, Repeat } from "@phosphor-icons/react";
+import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useRef, useState, type CSSProperties } from "react";
 import { dayHeading, dayOfMonth, localDate, shiftDate, weekStart, weekdayOf, weekdayTitle } from "@/domain/time";
@@ -131,6 +132,17 @@ function CalendarScreen() {
                 <span>О {data.digestAt} бот нагадає всім про завтра, щоб ніхто не питав «а ти куди?»</span>
               </p>
             )}
+            <Link
+              href="/calendars"
+              className={`flex min-h-16 flex-none items-center gap-3 rounded-[22px] bg-surface px-4 text-ink no-underline ${data.digestAt ? "-mt-3.5" : ""}`}
+            >
+              <LinkSimple size={24} className="flex-none" aria-hidden="true" />
+              <span className="flex-1">
+                <span className="block font-semibold">Звʼязати з телефоном</span>
+                <span className="block text-[13px] leading-[18px] text-muted">Google, Apple, Outlook</span>
+              </span>
+              <CaretRight size={18} weight="bold" className="flex-none text-faint" aria-hidden="true" />
+            </Link>
           </>
         ) : (
           <Skeleton className="h-[160px] rounded-[22px]" />
@@ -215,9 +227,9 @@ function EventCard({ event, onOpen }: { event: Occurrence; onOpen: () => void })
         <span className="text-[17px] leading-[22px] font-semibold text-ink">{event.busy ? "Зайнято" : event.title}</span>
         {!event.busy && event.who && <span className="t-sub m-0">{event.who}</span>}
       </span>
-      {!event.busy && event.repeats && (
+      {!event.busy && (event.external || event.repeats) && (
         <span className="flex self-center pr-4 text-faint">
-          <Repeat size={20} aria-hidden="true" />
+          {event.external ? <Briefcase size={20} aria-label="З календаря телефона" /> : <Repeat size={20} aria-hidden="true" />}
         </span>
       )}
     </>

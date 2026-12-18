@@ -1,14 +1,9 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
 import { expect, test, type Browser } from "@playwright/test";
-import pg from "pg";
-import { E2E_DATABASE_URL } from "../../playwright.config";
 import { open } from "./people";
 
 const ROWS = readFileSync(path.resolve(import.meta.dirname, "../fixtures/atb-receipt.txt"), "utf8").trim().split("\n");
-// Похід у магазин за правилом статистики (4.9): покупки однієї людини з паузами до 60 хв.
-const TRIP_GAP_MS = 60 * 60_000;
-
 /** «Дата 15.12.2026 18:42:10» — зараз у Києві: чек мусить бути пізнішим за молоко в списку. */
 function kyivNow(): string {
   const parts = Object.fromEntries(
@@ -37,28 +32,6 @@ async function receiptPdf(browser: Browser): Promise<Buffer> {
   const pdf = await page.pdf({ width: "80mm", height: "400mm" });
   await page.close();
   return pdf;
-}
-
-/** Скільки походів у магазин у халабуді людини з цим Telegram id. */
-async function trips(telegramId: number): Promise<number> {
-  const client = new pg.Client({ connectionString: E2E_DATABASE_URL });
-  await client.connect();
-  try {
-    const { rows } = await client.query<{ boughtById: string; boughtAt: Date }>(
-      `SELECT s."boughtById", s."boughtAt" FROM "ShoppingItem" s
-       JOIN "Membership" m ON m."spaceId" = s."spaceId"
-       JOIN "AuthIdentity" a ON a."userId" = m."userId"
-       WHERE a."providerUserId" = $1 AND s."boughtAt" IS NOT NULL
-       ORDER BY s."boughtById", s."boughtAt"`,
-      [String(telegramId)],
-    );
-    return rows.filter((row, i) => {
-      const prev = rows[i - 1];
-      return !prev || prev.boughtById !== row.boughtById || row.boughtAt.getTime() - prev.boughtAt.getTime() > TRIP_GAP_MS;
-    }).length;
-  } finally {
-    await client.end();
-  }
 }
 
 test("E3. Чек до кінця: PDF, перевірка, запаси поповнились, молоко зникло з покупок, один похід", async ({ browser }) => {
@@ -99,5 +72,11 @@ test("E3. Чек до кінця: PDF, перевірка, запаси попо
   await olya.getByRole("link", { name: "Покупки" }).click();
   await expect(olya.getByText("Усе купили")).toBeVisible();
   await expect(olya.getByRole("button", { name: "Куплено: Молоко" })).toHaveAttribute("aria-pressed", "true");
-  expect(await trips(9301)).toBe(1);
+
+  // Сіль біля полиці й чек — один похід, а не два.
+  await olya.getByRole("link", { name: "Дім" }).click();
+  await olya.getByRole("link", { name: "Хто в халабуді" }).click();
+  await olya.getByRole("link", { name: /Хто скільки зробив/ }).click();
+  const shop = olya.getByRole("region", { name: "Ходить у магазин" });
+  await expect(shop.getByRole("img", { name: "Ти: 1" })).toBeVisible();
 });
